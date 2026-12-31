@@ -142,6 +142,64 @@ async def test_adding_a_saved_box_again_updates_it(
     assert hass.config_entries.flow.async_progress_by_handler(DOMAIN) == []
 
 
+async def test_adding_a_reinstalled_box_again_warns_before_it_logs_in(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    login: dict[str, Any],
+    saved: dict[str, Any],
+) -> None:
+    box.reinstall()
+    await box.restart()
+    box.passwords_seen.clear()
+
+    form = await _submit(hass, await _open_add_form(hass), login)
+    assert form["step_id"] == "new_identity"
+    assert box.passwords_seen == []
+
+    result = await _submit(hass, form, {CONF_PASSWORD: login[CONF_PASSWORD]})
+    assert result["reason"] == "already_configured"
+    assert entry.data[CONF_HOST_KEY] != saved[CONF_HOST_KEY]
+    assert hass.states.get(MEMORY).state == "32.1"
+
+
+async def test_new_box_at_the_address_of_a_saved_one(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    other: FakeBox,
+    login: dict[str, Any],
+    saved: dict[str, Any],
+) -> None:
+    await box.stop()
+    await other.start()
+
+    form = await _submit(hass, await _open_add_form(hass), login)
+    assert form["step_id"] == "new_identity"
+    assert other.passwords_seen == []
+
+    result = await _submit(hass, form, {CONF_PASSWORD: other.password})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == OTHER_MAC
+    assert entry.data == saved
+
+
+async def test_second_box_after_typing_the_address_of_the_first(
+    hass: HomeAssistant, entry: MockConfigEntry, other: FakeBox, login: dict[str, Any]
+) -> None:
+    other.port = 0
+    other.password = "Zt9-other"
+    await other.start()
+    typed = {**login, CONF_PASSWORD: other.password}
+    form = await _submit(hass, await _open_add_form(hass), typed)
+    assert form["errors"] == {"base": "invalid_auth"}
+
+    result = await _submit(hass, form, {**typed, CONF_PORT: other.port})
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == OTHER_MAC
+
+
 async def test_new_password_on_the_box(
     hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
 ) -> None:

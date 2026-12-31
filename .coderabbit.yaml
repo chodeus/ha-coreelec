@@ -20,8 +20,11 @@ reviews:
         Home Assistant custom integration that reads a CoreELEC box over SSH.
         - COMMAND in probe.py runs as root on the box. It stays a constant that only
           reads: flag anything typed by a user, or read from the box, that gets into it.
-        - The password goes only to the box whose host key was saved, or to a new box
-          that the user confirmed. It never appears in a log line or an exception.
+        - The password goes only to the box whose host key was saved, or to a new
+          address that the user submitted: the box shows its host key nowhere, so there
+          is nothing to compare it with. Another key at the address of a saved box needs
+          the new_identity warning first.
+        - The password never appears in a log line or an exception.
         - Every failure in the config flow ends in a message that tells the user what
           to do. Flag a message that is untrue in some case that leads to it.
         - A value the box did not give is None, never 0.
