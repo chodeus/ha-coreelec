@@ -147,7 +147,7 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     def _check_host_key(self, data: Mapping[str, Any]) -> None:
-        """Raise if a device we do not know answers at the address of a saved box."""
+        """Raise if host keys are saved for this address, but not this one."""
         saved = {
             entry.data[CONF_HOST_KEY]
             for entry in self._async_current_entries(include_ignore=False)
