@@ -27,5 +27,22 @@
         }
       }
     }
+  },
+  "entity": {
+    "sensor": {
+      "cpu_usage": { "name": "CPU usage" },
+      "failed_services": { "name": "Failed services" },
+      "gpu_usage": { "name": "GPU usage" },
+      "load_15m": { "name": "Load (15 min)" },
+      "load_1m": { "name": "Load (1 min)" },
+      "load_5m": { "name": "Load (5 min)" },
+      "memory_usage": { "name": "Memory usage" },
+      "network_in": { "name": "Network in" },
+      "network_out": { "name": "Network out" },
+      "running_services": { "name": "Running services" },
+      "storage_usage": { "name": "Storage usage" },
+      "swap_usage": { "name": "Swap usage" },
+      "version": { "name": "System version" }
+    }
   }
 }

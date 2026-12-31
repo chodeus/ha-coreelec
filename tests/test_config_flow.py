@@ -15,6 +15,8 @@ from homeassistant.data_entry_flow import FlowResultType
 
 from .fake_box import MAC, OUTPUT, WIFI_MAC, FakeBox, without
 
+MEMORY = "sensor.ugoos_am9_pro_memory_usage"
+
 
 async def _open_add_form(hass: HomeAssistant) -> ConfigFlowResult:
     return await hass.config_entries.flow.async_init(
@@ -43,7 +45,7 @@ async def test_add_a_box(
     assert result["title"] == "Ugoos AM9 Pro"
     assert result["data"] == saved
     assert result["result"].unique_id == MAC
-    assert result["result"].state is ConfigEntryState.LOADED
+    assert hass.states.get(MEMORY).state == "32.1"
 
 
 @pytest.mark.parametrize(
@@ -113,7 +115,7 @@ async def test_adding_a_saved_box_again_updates_it(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
     assert entry.data == saved
-    assert entry.state is ConfigEntryState.LOADED
+    assert hass.states.get(MEMORY).state == "32.1"
     assert hass.config_entries.flow.async_progress_by_handler(DOMAIN) == []
 
 
