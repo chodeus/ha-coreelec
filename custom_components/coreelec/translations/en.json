@@ -61,6 +61,16 @@
           "port": "The SSH port. CoreELEC uses 22.",
           "username": "CoreELEC uses root."
         }
+      },
+      "zeroconf_confirm": {
+        "title": "Add this CoreELEC box",
+        "description": "Home Assistant found **{name}** on your network. It will read the box over SSH once a minute.",
+        "data": {
+          "password": "Password"
+        },
+        "data_description": {
+          "password": "The SSH password that is set on the box. This field starts with CoreELEC's default. LibreELEC's default is libreelec."
+        }
       }
     }
   },

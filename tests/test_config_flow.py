@@ -142,18 +142,21 @@ async def test_adding_a_saved_box_again_updates_it(
     assert hass.config_entries.flow.async_progress_by_handler(DOMAIN) == []
 
 
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost"])
 async def test_adding_a_reinstalled_box_again_warns_before_it_logs_in(
     hass: HomeAssistant,
     entry: MockConfigEntry,
     box: FakeBox,
     login: dict[str, Any],
     saved: dict[str, Any],
+    host: str,
 ) -> None:
     box.reinstall()
     await box.restart()
     box.passwords_seen.clear()
 
-    form = await _submit(hass, await _open_add_form(hass), login)
+    typed = {**login, CONF_HOST: host}
+    form = await _submit(hass, await _open_add_form(hass), typed)
     assert form["step_id"] == "new_identity"
     assert box.passwords_seen == []
 

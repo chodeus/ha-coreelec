@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+import pytest_socket
 
 from custom_components.coreelec.client import async_get_host_key
 from custom_components.coreelec.const import CONF_HOST_KEY, DOMAIN
@@ -21,7 +22,8 @@ def _custom_integrations(enable_custom_integrations: None) -> None:
 
 @pytest.fixture
 async def box(socket_enabled: None) -> AsyncIterator[FakeBox]:
-    """Return a box that is switched on."""
+    """Return a box that is switched on; ::1 can be another address of it."""
+    pytest_socket.socket_allow_hosts(["127.0.0.1", "::1"])
     box = FakeBox()
     await box.start()
     yield box

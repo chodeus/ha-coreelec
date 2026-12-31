@@ -9,5 +9,11 @@
   "issue_tracker": "https://github.com/chodeus/ha-coreelec/issues",
   "loggers": ["asyncssh"],
   "requirements": ["asyncssh>=2.24.0"],
-  "version": "0.1.0"
+  "version": "0.1.0",
+  "zeroconf": [
+    {
+      "type": "_sftp-ssh._tcp.local.",
+      "properties": { "path": "/storage", "u": "root" }
+    }
+  ]
 }

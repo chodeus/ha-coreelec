@@ -1,5 +1,6 @@
 """Setup, reconfigure and log-in-again forms."""
 
+import asyncio
 from collections.abc import Mapping
 from typing import Any, Final, override
 
@@ -7,6 +8,8 @@ import probatio
 
 from homeassistant.config_entries import (
     SOURCE_USER,
+    SOURCE_ZEROCONF,
+    ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
 )
@@ -16,6 +19,7 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .client import (
     CoreElecAuthError,
@@ -26,6 +30,7 @@ from .client import (
 )
 from .const import (
     CONF_HOST_KEY,
+    DEFAULT_PASSWORD,
     DEFAULT_PORT,
     DEFAULT_USERNAME,
     DOMAIN,
@@ -59,6 +64,24 @@ async def _async_read(data: Mapping[str, Any]) -> Reading:
         await client.async_close()
 
 
+async def _async_is_at(entry: ConfigEntry, host: str) -> bool:
+    """Return whether this saved box is the one that answers at this address."""
+    try:
+        reading = await _async_read({**entry.data, CONF_HOST: host})
+    except CoreElecError:
+        return False
+    return entry.unique_id in reading.macs
+
+
+async def _async_resolve(host: str) -> set[str]:
+    """Return the IP addresses of a host, or the host itself if they are unknown."""
+    try:
+        found = await asyncio.get_running_loop().getaddrinfo(host, None)
+    except OSError:
+        return {host}
+    return {str(address[0]) for *_, address in found}
+
+
 class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
     """Adds a box, or changes how to reach or log in to one."""
 
@@ -72,6 +95,54 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Add a box."""
         return await self._async_step_login("user", LOGIN_SCHEMA, user_input)
+
+    @override
+    async def async_step_zeroconf(
+        self, discovery_info: ZeroconfServiceInfo
+    ) -> ConfigFlowResult:
+        """Offer a box that is new, or follow a saved one to its new address."""
+        host = discovery_info.host
+        port = discovery_info.port or DEFAULT_PORT
+        try:
+            host_key = await async_get_host_key(host, port)
+        except CoreElecError:
+            return self.async_abort(reason="cannot_connect")
+
+        for entry in self._async_current_entries(include_ignore=False):
+            # Boxes restored from the same backup also have the same host key.
+            same_key = entry.data[CONF_HOST_KEY] == host_key
+            if same_key and await _async_is_at(entry, host):
+                await self.async_set_unique_id(entry.unique_id)
+                saved = entry.data[CONF_HOST]
+                # A box on both cable and Wi-Fi keeps the address that was saved.
+                moved = host != saved and not await _async_is_at(entry, saved)
+                self._abort_if_unique_id_configured({CONF_HOST: host} if moved else {})
+        # A box that was reinstalled is still at its address, with a new host key.
+        # Whatever the SSH port: an announced address belongs to one machine.
+        if await self._async_saved_at(host):
+            return self.async_abort(reason="already_configured")
+
+        # The MAC address, which identifies saved boxes, is unknown before the login.
+        await self.async_set_unique_id(host_key)
+        self._abort_if_unique_id_configured()
+        self._known = {
+            CONF_HOST: host,
+            CONF_PORT: port,
+            CONF_USERNAME: DEFAULT_USERNAME,
+            CONF_HOST_KEY: host_key,
+        }
+        name = discovery_info.hostname.removesuffix(".local.")
+        self.context["title_placeholders"] = {"name": f"{name} ({host})"}
+        return await self.async_step_zeroconf_confirm()
+
+    async def async_step_zeroconf_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Add the box that was found."""
+        schema = self.add_suggested_values_to_schema(
+            PASSWORD_SCHEMA, {CONF_PASSWORD: DEFAULT_PASSWORD}
+        )
+        return await self._async_step_login("zeroconf_confirm", schema, user_input)
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
@@ -121,8 +192,9 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
                     data[CONF_HOST_KEY] = await async_get_host_key(
                         data[CONF_HOST], data[CONF_PORT]
                     )
-                if step_id == "user":
-                    self._check_host_key(data)
+                # An offer can be older than the box that is saved at its address.
+                if step_id in ("user", "zeroconf_confirm"):
+                    await self._async_check_host_key(data)
                 reading = await _async_read(data)
             except CoreElecHostKeyError:
                 self._known = data
@@ -143,16 +215,27 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id=step_id,
             data_schema=self.add_suggested_values_to_schema(schema, user_input),
             errors=errors,
-            description_placeholders={"host": self._known.get(CONF_HOST, "")},
+            description_placeholders={
+                "host": self._known.get(CONF_HOST, ""),
+                **self.context.get("title_placeholders", {}),
+            },
         )
 
-    def _check_host_key(self, data: Mapping[str, Any]) -> None:
+    async def _async_saved_at(self, host: str) -> list[ConfigEntry]:
+        """Return the boxes saved for this address; a name counts as its addresses."""
+        addresses = await _async_resolve(host)
+        return [
+            entry
+            for entry in self._async_current_entries(include_ignore=False)
+            if addresses & await _async_resolve(entry.data[CONF_HOST])
+        ]
+
+    async def _async_check_host_key(self, data: Mapping[str, Any]) -> None:
         """Raise if host keys are saved for this address, but not this one."""
         saved = {
             entry.data[CONF_HOST_KEY]
-            for entry in self._async_current_entries(include_ignore=False)
-            if entry.data[CONF_HOST] == data[CONF_HOST]
-            and entry.data[CONF_PORT] == data[CONF_PORT]
+            for entry in await self._async_saved_at(data[CONF_HOST])
+            if entry.data[CONF_PORT] == data[CONF_PORT]
         }
         if saved and data[CONF_HOST_KEY] not in saved:
             raise CoreElecHostKeyError
@@ -167,9 +250,14 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
         entry = await self.async_set_unique_id(mac)
         self._abort_if_unique_id_mismatch(reason="different_box")
 
+        # Discovery may still be offering this box as a new one.
+        offered = {"unique_id": data[CONF_HOST_KEY]}
+        for flow in self._async_in_progress(match_context=offered):
+            self.hass.config_entries.flow.async_abort(flow["flow_id"])
+
         if entry is None:
             return self.async_create_entry(title=reading.model, data=data)
-        if self.source == SOURCE_USER:
+        if self.source in (SOURCE_USER, SOURCE_ZEROCONF):
             return self.async_update_reload_and_abort(
                 entry, data=data, reason="already_configured"
             )
