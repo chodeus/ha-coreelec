@@ -183,6 +183,11 @@ async def test_new_box_at_the_address_of_a_saved_one(
     assert result["result"].unique_id == OTHER_MAC
     assert entry.data == saved
 
+    # Both are saved with this address now, and the box that answers is known.
+    again = await _submit(hass, await _open_add_form(hass), login)
+    assert again["type"] is FlowResultType.ABORT
+    assert again["reason"] == "already_configured"
+
 
 async def test_second_box_after_typing_the_address_of_the_first(
     hass: HomeAssistant, entry: MockConfigEntry, other: FakeBox, login: dict[str, Any]
