@@ -90,6 +90,11 @@ class FakeBox:
             asyncssh.generate_private_key("ssh-ed25519"),
         ]
 
+    def restore_backup_of(self, box: FakeBox) -> None:
+        """Take over what a CoreELEC backup of the other box contains."""
+        self._host_keys = box._host_keys
+        self.password = box.password
+
     async def start(self) -> None:
         """Switch the box on, at the same port as before."""
         self._switched_off.clear()

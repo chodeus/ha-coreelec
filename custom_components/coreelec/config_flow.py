@@ -1,11 +1,15 @@
-"""The form that adds a box."""
+"""Setup, reconfigure and log-in-again forms."""
 
 from collections.abc import Mapping
 from typing import Any, Final, override
 
 import probatio
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    SOURCE_USER,
+    ConfigFlow,
+    ConfigFlowResult,
+)
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.helpers.selector import (
     TextSelector,
@@ -17,6 +21,7 @@ from .client import (
     CoreElecAuthError,
     CoreElecClient,
     CoreElecError,
+    CoreElecHostKeyError,
     async_get_host_key,
 )
 from .const import (
@@ -55,7 +60,7 @@ async def _async_read(data: Mapping[str, Any]) -> Reading:
 
 
 class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Adds a box."""
+    """Adds a box, or changes how to reach or log in to one."""
 
     def __init__(self) -> None:
         """Start without knowing anything about the box."""
@@ -67,6 +72,39 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Add a box."""
         return await self._async_step_login("user", LOGIN_SCHEMA, user_input)
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the address or login of a box."""
+        self._known = self._get_reconfigure_entry().data
+        shown = {key: self._known[key] for key in (CONF_HOST, CONF_PORT, CONF_USERNAME)}
+        schema = self.add_suggested_values_to_schema(LOGIN_SCHEMA, shown)
+        return await self._async_step_login("reconfigure", schema, user_input)
+
+    async def async_step_reauth(
+        self, entry_data: Mapping[str, Any]
+    ) -> ConfigFlowResult:
+        """Ask for a login that works; no host key means that it changed."""
+        self._known = entry_data
+        if entry_data[CONF_HOST_KEY] is None:
+            return await self.async_step_new_identity()
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the password the box accepts now."""
+        return await self._async_step_login(
+            "reauth_confirm", PASSWORD_SCHEMA, user_input
+        )
+
+    async def async_step_new_identity(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Warn that the SSH host key changed before asking for the password."""
+        self._known = {**self._known, CONF_HOST_KEY: None}
+        return await self._async_step_login("new_identity", PASSWORD_SCHEMA, user_input)
 
     async def _async_step_login(
         self,
@@ -84,6 +122,9 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
                         data[CONF_HOST], data[CONF_PORT]
                     )
                 reading = await _async_read(data)
+            except CoreElecHostKeyError:
+                self._known = data
+                return await self.async_step_new_identity()
             except CoreElecAuthError:
                 errors["base"] = "invalid_auth"
             except NotCoreElecError:
@@ -100,6 +141,7 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id=step_id,
             data_schema=self.add_suggested_values_to_schema(schema, user_input),
             errors=errors,
+            description_placeholders={"host": self._known.get(CONF_HOST, "")},
         )
 
     async def _async_save(
@@ -110,9 +152,12 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
         saved = {entry.unique_id for entry in self._async_current_entries()}
         mac = next((mac for mac in reading.macs if mac in saved), reading.macs[0])
         entry = await self.async_set_unique_id(mac)
+        self._abort_if_unique_id_mismatch(reason="different_box")
 
         if entry is None:
             return self.async_create_entry(title=reading.model, data=data)
-        return self.async_update_reload_and_abort(
-            entry, data=data, reason="already_configured"
-        )
+        if self.source == SOURCE_USER:
+            return self.async_update_reload_and_abort(
+                entry, data=data, reason="already_configured"
+            )
+        return self.async_update_reload_and_abort(entry, data=data)

@@ -11,7 +11,7 @@ from custom_components.coreelec.const import CONF_HOST_KEY, DOMAIN
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
-from .fake_box import MAC, FakeBox
+from .fake_box import MAC, OUTPUT, FakeBox
 
 
 @pytest.fixture(autouse=True)
@@ -54,3 +54,13 @@ def entry(hass: HomeAssistant, saved: dict[str, Any]) -> MockConfigEntry:
     )
     entry.add_to_hass(hass)
     return entry
+
+
+@pytest.fixture
+async def other(box: FakeBox) -> AsyncIterator[FakeBox]:
+    """Return a second box, at the same port and still switched off."""
+    other = FakeBox()
+    other.output = OUTPUT.replace("02:00:00:00:00:", "02:00:00:00:01:")
+    other.port = box.port
+    yield other
+    await other.stop()
