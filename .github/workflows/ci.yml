@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    permissions:
+      contents: read
+    uses: chodeus/chodeus-ops/.github/workflows/python-ci.yml@10f0a824780911b6c261e2acd0cab50803ef9b8e # main
+    with:
+      python_versions: '["3.14"]'
+      # asyncssh in the version that Home Assistant itself installs.
+      install_command: |
+        pip install -r requirements-dev.txt
+        pip install "$(jq -r '.requirements[]' "$(python -c 'import homeassistant; print(*homeassistant.__path__)')/components/sftp_storage/manifest.json")"
+      lint_command: ruff check . && ruff format --check . && mypy
+      test_command: pytest -q -n auto --timeout 60

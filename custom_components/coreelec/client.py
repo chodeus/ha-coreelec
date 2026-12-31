@@ -1,0 +1,114 @@
+"""SSH connection to a CoreELEC box."""
+
+import asyncio
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING, Any, Final
+
+import asyncssh
+
+from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
+
+from .const import CONF_HOST_KEY
+
+TIMEOUT: Final = 20
+
+# A box has several host keys. This fixed order always gets the same one, which
+# is how a saved box is recognized; asyncssh's own order changes with its version.
+HOST_KEY_TYPES: Final = (
+    "ssh-ed25519",
+    "ecdsa-sha2-nistp256",
+    "rsa-sha2-512",
+    "rsa-sha2-256",
+)
+
+
+class CoreElecError(Exception):
+    """The box could not be read."""
+
+
+class CoreElecAuthError(CoreElecError):
+    """The box refused the user name or password."""
+
+
+class CoreElecHostKeyError(CoreElecError):
+    """The SSH host key is not the one saved for this box."""
+
+
+@asynccontextmanager
+async def _ssh_errors() -> AsyncIterator[None]:
+    """Give SSH work a time limit and raise its failures as our own errors."""
+    try:
+        async with asyncio.timeout(TIMEOUT):
+            yield
+    except asyncssh.PermissionDenied as err:
+        raise CoreElecAuthError(str(err)) from err
+    except asyncssh.HostKeyNotVerifiable as err:
+        raise CoreElecHostKeyError(str(err)) from err
+    except (OSError, UnicodeError, asyncssh.Error) as err:
+        raise CoreElecError(str(err) or f"No answer within {TIMEOUT} seconds") from err
+
+
+async def async_get_host_key(host: str, port: int) -> str:
+    """Return the host key of the SSH server at this address."""
+    async with _ssh_errors():
+        key = await asyncssh.get_server_host_key(
+            host, port, server_host_key_algs=HOST_KEY_TYPES, config=None
+        )
+    if TYPE_CHECKING:
+        assert key is not None
+    return key.export_public_key().decode().strip()
+
+
+class CoreElecClient:
+    """One SSH connection to the box, opened when needed and then kept open."""
+
+    def __init__(self, data: Mapping[str, Any]) -> None:
+        """Take the address, login and host key from config entry data."""
+        self._data = data
+        self._connection: asyncssh.SSHClientConnection | None = None
+        self._lock = asyncio.Lock()
+
+    async def async_run(self, command: str) -> str:
+        """Run a command on the box and return what it printed."""
+        async with self._lock:
+            try:
+                async with _ssh_errors():
+                    return await self._async_run(command)
+            except CoreElecError:
+                await self._async_drop()
+                raise
+
+    async def async_close(self) -> None:
+        """Close the connection, after any command that is still running."""
+        async with self._lock:
+            await self._async_drop()
+
+    async def _async_run(self, command: str) -> str:
+        if self._connection is None or self._connection.is_closed():
+            self._connection = await self._async_connect()
+        result = await self._connection.run(command, errors="replace")
+        # A connection lost halfway gives partial output, no error and no status.
+        if result.exit_status != 0:
+            raise CoreElecError(f"The command ended with status {result.exit_status}")
+        return str(result.stdout)
+
+    async def _async_connect(self) -> asyncssh.SSHClientConnection:
+        host_key = asyncssh.import_public_key(self._data[CONF_HOST_KEY])
+        return await asyncssh.connect(
+            self._data[CONF_HOST],
+            self._data[CONF_PORT],
+            username=self._data[CONF_USERNAME],
+            password=self._data[CONF_PASSWORD],
+            known_hosts=([host_key], [], []),
+            # Use only the saved login: no SSH config, key files or agent.
+            config=None,
+            client_keys=None,
+            agent_path=None,
+        )
+
+    async def _async_drop(self) -> None:
+        if self._connection is not None:
+            self._connection.abort()
+            await self._connection.wait_closed()
+            self._connection = None
