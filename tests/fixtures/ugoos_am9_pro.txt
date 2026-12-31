@@ -1,0 +1,94 @@
+/etc/os-release:NAME="CoreELEC"
+/etc/os-release:VERSION="22.0-Piers"
+/etc/os-release:ID="coreelec"
+/etc/os-release:VERSION_ID="22.0"
+/etc/os-release:PRETTY_NAME="CoreELEC (official): 22.0-Piers"
+/etc/os-release:HOME_URL="https://coreelec.org"
+/etc/os-release:BUG_REPORT_URL="https://github.com/CoreELEC/CoreELEC"
+/etc/os-release:BUILD_ID="0000000000000000000000000000000000000000"
+/etc/os-release:DISTRO_ARCH="Amlogic-no.aarch64"
+/etc/os-release:DISTRO_BUILD="official"
+/etc/os-release:DISTRO_PROJECT="Amlogic-ce"
+/etc/os-release:DISTRO_DEVICE="Amlogic-no"
+/proc/device-tree/model:Ugoos AM9 Pro
+/proc/device-tree/coreelec-dt-id:s6_s905x5_ugoos_am9_pro
+/proc/sys/kernel/random/boot_id:00000000-0000-4000-8000-000000000001
+/proc/uptime:326989.34 1235932.61
+/proc/loadavg:1.86 1.89 1.91 1/239 17235
+/proc/meminfo:MemTotal:        3788484 kB
+/proc/meminfo:MemFree:         1500944 kB
+/proc/meminfo:MemAvailable:    2571288 kB
+/proc/meminfo:Buffers:           61756 kB
+/proc/meminfo:Cached:          1077772 kB
+/proc/meminfo:SwapCached:            0 kB
+/proc/meminfo:Active:           734896 kB
+/proc/meminfo:Inactive:         955344 kB
+/proc/meminfo:Active(anon):     553692 kB
+/proc/meminfo:Inactive(anon):    56468 kB
+/proc/meminfo:Active(file):     181204 kB
+/proc/meminfo:Inactive(file):   898876 kB
+/proc/meminfo:Unevictable:           0 kB
+/proc/meminfo:Mlocked:               0 kB
+/proc/meminfo:SwapTotal:             0 kB
+/proc/meminfo:SwapFree:              0 kB
+/proc/meminfo:Dirty:                12 kB
+/proc/meminfo:Writeback:             0 kB
+/proc/meminfo:AnonPages:        550944 kB
+/proc/meminfo:Mapped:           127260 kB
+/proc/meminfo:Shmem:             59424 kB
+/proc/meminfo:KReclaimable:      57468 kB
+/proc/meminfo:Slab:             118164 kB
+/proc/meminfo:SReclaimable:      57468 kB
+/proc/meminfo:SUnreclaim:        60696 kB
+/proc/meminfo:KernelStack:        3824 kB
+/proc/meminfo:ShadowCallStack:     972 kB
+/proc/meminfo:PageTables:         3876 kB
+/proc/meminfo:SecPageTables:         0 kB
+/proc/meminfo:NFS_Unstable:          0 kB
+/proc/meminfo:Bounce:                0 kB
+/proc/meminfo:WritebackTmp:          0 kB
+/proc/meminfo:CommitLimit:     1894240 kB
+/proc/meminfo:Committed_AS:    1478468 kB
+/proc/meminfo:VmallocTotal:   259653632 kB
+/proc/meminfo:VmallocUsed:       31676 kB
+/proc/meminfo:VmallocChunk:          0 kB
+/proc/meminfo:Percpu:             1648 kB
+/proc/meminfo:CmaTotal:         946176 kB
+/proc/meminfo:CmaFree:           38672 kB
+/sys/class/thermal/thermal_zone0/temp:39300
+/sys/class/thermal/thermal_zone1/temp:39300
+/sys/class/mpgpu/utilization:11
+/sys/class/net/eth0/address:02:00:00:00:00:01
+/sys/class/net/wlan0/address:02:00:00:00:00:02
+/sys/class/net/eth0/statistics/rx_bytes:54377871800
+/sys/class/net/eth0/statistics/tx_bytes:70600549
+/sys/class/net/wlan0/statistics/rx_bytes:0
+/sys/class/net/wlan0/statistics/tx_bytes:0
+/proc/stat:cpu  3381520 800357 1729894 123593262 3403 766813 160907 0 0 0
+storage:Filesystem           1024-blocks    Used Available Capacity Mounted on
+storage:/dev/CE_STORAGE       55413984    301284  52265420   1% /storage
+service:avahi-daemon.service               loaded active running Avahi Daemon
+service:bluetooth.service                  loaded active running Bluetooth service
+service:brcmfmac_sdio-firmware-aml.service loaded active running Attach /dev/ttyS1 to BlueZ stack using bcm43xx type
+service:connman-vpn.service                loaded active running ConnMan VPN service
+service:connman.service                    loaded active running Connection service
+service:cron.service                       loaded active running Cron daemon
+service:dbus.service                       loaded active running D-Bus System Message Bus
+service:debug-shell.service                loaded active running Early root shell on /dev/ttyS0 FOR DEBUGGING ONLY
+service:eventlircd.service                 loaded active running Eventlirc server daemon
+service:kodi.service                       loaded active running Kodi Media Center
+service:nfs-idmapd.service                 loaded active running NFSv4 ID-name mapping service
+service:nfs-mountd.service                 loaded active running NFS Mount Daemon
+service:nfsdcld.service                    loaded active running NFSv4 Client Tracking Daemon
+service:nmbd.service                       loaded active running Samba NMB Daemon
+service:pulseaudio.service                 loaded active running PulseAudio Sound Service
+service:rpc-statd.service                  loaded active running NFS status monitor for NFSv2/3 locking.
+service:rpcbind.service                    loaded active running RPC Bind
+service:smbd.service                       loaded active running Samba SMB Daemon
+service:sshd.service                       loaded active running OpenSSH server daemon
+service:systemd-journald.service           loaded active running Journal Service
+service:systemd-logind.service             loaded active running User Login Management
+service:systemd-udevd.service              loaded active running Rule-based Manager for Device Events and Files
+service:systemd-userdbd.service            loaded active running User Database Manager
+service:wpa_supplicant.service             loaded active running WPA supplicant
+service:wsdd2.service                      loaded active running WSD/LLMNR Discovery/Name Service Daemon
