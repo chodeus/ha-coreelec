@@ -1,14 +1,49 @@
 """A real SSH server on this machine that answers like the box."""
 
 import asyncio
+from pathlib import Path
 from typing import override
 
 import asyncssh
 
-OUTPUT = "first line\nsecond line\n"
+# What a Ugoos AM9 Pro printed for COMMAND; its addresses and IDs are replaced.
+OUTPUT = (Path(__file__).parent / "fixtures" / "ugoos_am9_pro.txt").read_text()
+MAC = "02:00:00:00:00:01"
+WIFI_MAC = "02:00:00:00:00:02"
+OTHER_MAC = "02:00:00:00:01:01"
 
 # Slow to make, so all boxes share it and reinstalling keeps it.
 RSA_HOST_KEY = asyncssh.generate_private_key("ssh-rsa")
+
+
+def with_line(output: str, source: str, value: str) -> str:
+    """Return the output with the first line from this source changed."""
+    before, found, rest = output.partition(f"{source}:")
+    assert found, f"{source} is not in the output"
+    return f"{before}{source}:{value}\n{rest.partition('\n')[2]}"
+
+
+def without(output: str, source: str) -> str:
+    """Return the output without the lines from this source."""
+    lines = output.splitlines(keepends=True)
+    kept = [line for line in lines if not line.startswith(source)]
+    assert len(kept) < len(lines), f"{source} is not in the output"
+    return "".join(kept)
+
+
+def a_minute_later(output: str) -> str:
+    """Return the output 60 s on: 25% busy, 120 kB received and 6 kB sent."""
+    output = with_line(output, "/proc/uptime", "327049.34 1235000.00")
+    ticks = output.partition("/proc/stat:cpu")[2].partition("\n")[0].split()
+    ticks[0] = str(int(ticks[0]) + 6000)
+    ticks[3] = str(int(ticks[3]) + 17000)
+    ticks[4] = str(int(ticks[4]) + 1000)
+    output = with_line(output, "/proc/stat", f"cpu  {' '.join(ticks)}")
+    for name, added in (("rx_bytes", 120_000), ("tx_bytes", 6_000)):
+        source = f"/sys/class/net/eth0/statistics/{name}"
+        count = int(output.partition(f"{source}:")[2].partition("\n")[0])
+        output = with_line(output, source, str(count + added))
+    return output
 
 
 class _Login(asyncssh.SSHServer):
