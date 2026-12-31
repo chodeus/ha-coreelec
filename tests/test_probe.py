@@ -1,7 +1,9 @@
 """The parser, fed with what a real box printed."""
 
+from datetime import UTC, datetime
 from fnmatch import fnmatchcase
 
+from freezegun.api import FrozenDateTimeFactory
 import pytest
 
 from custom_components.coreelec.probe import COMMAND, NotCoreElecError, parse
@@ -20,12 +22,16 @@ def test_command_asks_for_every_source_in_the_output(source: str) -> None:
     )
 
 
-def test_first_reading() -> None:
+def test_first_reading(freezer: FrozenDateTimeFactory) -> None:
+    freezer.move_to("2026-12-31 12:00:00+00:00")
+
     reading = parse(OUTPUT)
 
     assert reading.macs == (MAC, WIFI_MAC)
     assert reading.model == "Ugoos AM9 Pro"
     assert reading.version == "22.0-Piers"
+    # 3 days, 18:49:49.34 before the reading
+    assert reading.booted_at == datetime(2026, 12, 27, 17, 10, 10, 660000, tzinfo=UTC)
     assert reading.gpu_usage == 11
     assert reading.memory_usage == 32.1
     assert reading.storage_usage == 0.6
