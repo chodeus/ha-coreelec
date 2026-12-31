@@ -1,5 +1,15 @@
 """Constants for the CoreELEC integration."""
 
+from datetime import timedelta
+import logging
 from typing import Final
 
+LOGGER: Final = logging.getLogger(__package__)
+
+DOMAIN: Final = "coreelec"
 CONF_HOST_KEY: Final = "host_key"
+
+DEFAULT_PORT: Final = 22
+DEFAULT_USERNAME: Final = "root"
+
+UPDATE_INTERVAL: Final = timedelta(minutes=1)

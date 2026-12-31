@@ -1,0 +1,31 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "This box was already added. Its address and login have been updated."
+    },
+    "error": {
+      "cannot_connect": "The box could not be read over SSH. Check the address, and that SSH is on in the CoreELEC settings on the box, under Services. After several wrong passwords, the box can refuse every connection for a few minutes.",
+      "invalid_auth": "The box refused this user name or password. If they are right, check that Disable SSH Password is off in the CoreELEC settings on the box, under Services.",
+      "not_coreelec": "The login works, but this device runs neither CoreELEC nor LibreELEC.",
+      "unknown": "Something unexpected went wrong. The details are in the Home Assistant log."
+    },
+    "step": {
+      "user": {
+        "title": "Add a CoreELEC box",
+        "description": "Home Assistant reads the box over SSH once a minute. Turn SSH on first: in the CoreELEC settings on the box, under Services.",
+        "data": {
+          "host": "Host",
+          "password": "Password",
+          "port": "Port",
+          "username": "Username"
+        },
+        "data_description": {
+          "host": "The IP address or host name of the box.",
+          "password": "The SSH password that is set on the box.",
+          "port": "The SSH port. CoreELEC uses 22.",
+          "username": "CoreELEC uses root."
+        }
+      }
+    }
+  }
+}
