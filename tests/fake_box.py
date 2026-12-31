@@ -31,18 +31,23 @@ def without(output: str, source: str) -> str:
     return "".join(kept)
 
 
+def _value(output: str, source: str) -> str:
+    """Return what the first line from this source says."""
+    return output.partition(f"{source}:")[2].partition("\n")[0]
+
+
 def a_minute_later(output: str) -> str:
     """Return the output 60 s on: 25% busy, 120 kB received and 6 kB sent."""
-    output = with_line(output, "/proc/uptime", "327049.34 1235000.00")
-    ticks = output.partition("/proc/stat:cpu")[2].partition("\n")[0].split()
+    uptime, idle = _value(output, "/proc/uptime").split()
+    output = with_line(output, "/proc/uptime", f"{float(uptime) + 60:.2f} {idle}")
+    ticks = _value(output, "/proc/stat").split()[1:]
     ticks[0] = str(int(ticks[0]) + 6000)
     ticks[3] = str(int(ticks[3]) + 17000)
     ticks[4] = str(int(ticks[4]) + 1000)
     output = with_line(output, "/proc/stat", f"cpu  {' '.join(ticks)}")
     for name, added in (("rx_bytes", 120_000), ("tx_bytes", 6_000)):
         source = f"/sys/class/net/eth0/statistics/{name}"
-        count = int(output.partition(f"{source}:")[2].partition("\n")[0])
-        output = with_line(output, source, str(count + added))
+        output = with_line(output, source, str(int(_value(output, source)) + added))
     return output
 
 
