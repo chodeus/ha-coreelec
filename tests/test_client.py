@@ -96,11 +96,12 @@ async def test_failed_command_is_an_error(box: FakeBox, client: CoreElecClient) 
 async def test_stuck_connection_is_replaced(
     box: FakeBox, client: CoreElecClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(client_module, "TIMEOUT", 0.5)
     await client.async_run("read")
     box.stop_answering_open_connections()
-    with pytest.raises(CoreElecError, match=r"No answer within 0\.5 seconds"):
-        await client.async_run("read")
+    with monkeypatch.context() as stuck:
+        stuck.setattr(client_module, "TIMEOUT", 0.5)
+        with pytest.raises(CoreElecError, match=r"No answer within 0\.5 seconds"):
+            await client.async_run("read")
 
     output = await client.async_run("read")
     assert output == OUTPUT
