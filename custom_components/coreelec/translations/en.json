@@ -69,7 +69,7 @@
           "password": "Password"
         },
         "data_description": {
-          "password": "The SSH password that is set on the box. The standard one of CoreELEC is filled in; on LibreELEC it is libreelec."
+          "password": "The SSH password that is set on the box. This field starts with CoreELEC's default. LibreELEC's default is libreelec."
         }
       }
     }

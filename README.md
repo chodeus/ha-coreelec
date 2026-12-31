@@ -4,7 +4,7 @@ Shows how a CoreELEC box is doing, as sensors in Home Assistant: CPU, GPU, memor
 
 ## Boxes
 
-Any box that runs CoreELEC. It was tested on a Ugoos AM9 Pro with CoreELEC 22.
+Any box that runs CoreELEC. It was developed with a Ugoos AM9 Pro on CoreELEC 22.
 
 - **Other Ugoos boxes:** CoreELEC also supports the AM6, AM6B, AM7, AM8, AM8 Pro, AM9, SK1, SK4, X3 Pro, X4 and X5M Pro. They are untested.
 - **LibreELEC** is accepted too, and also untested.
