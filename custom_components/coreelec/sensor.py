@@ -171,7 +171,7 @@ async def async_setup_entry(
 class CoreElecSensor(CoordinatorEntity[CoreElecCoordinator], SensorEntity):
     """One value from the latest reading."""
 
-    # Diagnostic, so the chip's temperature never counts as the room's.
+    # Diagnostic, so Home Assistant leaves the chip's temperature out of the room's.
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_has_entity_name = True
     entity_description: CoreElecSensorDescription
