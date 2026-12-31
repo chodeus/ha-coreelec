@@ -92,12 +92,14 @@ def test_box_on_wi_fi_with_more_sensors() -> None:
     assert reading.network_in == 3000
 
 
-def test_usage_and_rates_come_from_two_readings() -> None:
-    reading = parse(a_minute_later(OUTPUT), parse(OUTPUT))
+def test_usage_and_rates_come_from_the_last_two_readings() -> None:
+    second = parse(a_minute_later(OUTPUT), parse(OUTPUT))
+    third = parse(a_minute_later(a_minute_later(OUTPUT)), second)
 
-    assert reading.cpu_usage == 25.0
-    assert reading.network_in == 2000
-    assert reading.network_out == 100
+    for reading in (second, third):
+        assert reading.cpu_usage == 25.0
+        assert reading.network_in == 2000
+        assert reading.network_out == 100
 
 
 def test_no_usage_or_rates_across_a_reboot() -> None:
@@ -112,7 +114,7 @@ def test_no_usage_or_rates_across_a_reboot() -> None:
     assert reading.network_out is None
 
 
-def test_no_rate_after_a_network_adapter_reset() -> None:
+def test_no_rate_when_the_counters_went_back() -> None:
     reset = with_line(
         a_minute_later(OUTPUT), "/sys/class/net/eth0/statistics/rx_bytes", "500"
     )
