@@ -13,7 +13,7 @@
     "step": {
       "new_identity": {
         "title": "The box has a new SSH identity",
-        "description": "The SSH host key of the device at {host} is not the one Home Assistant saved for your box. That is normal after CoreELEC was installed again, or for a new box at this address. Otherwise, another device may have taken the address: do not enter the password, and check the address first.",
+        "description": "The SSH host key of the device at {host} is not the one Home Assistant knows for your box. That is normal after CoreELEC was installed again, or for a new box at this address. Otherwise, another device may have taken the address: do not enter the password, and check the address first.",
         "data": {
           "password": "Password"
         },
