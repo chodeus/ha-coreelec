@@ -1,15 +1,51 @@
 {
   "config": {
     "abort": {
-      "already_configured": "This box was already added. Its address and login have been updated."
+      "already_configured": "This box was already added. Its address and login have been updated.",
+      "different_box": "The login works, but this is a different box. Nothing was changed. If it is not in Home Assistant yet, add it as a new device."
     },
     "error": {
       "cannot_connect": "The box could not be read over SSH. Check the address, and that SSH is on in the CoreELEC settings on the box, under Services. After several wrong passwords, the box can refuse every connection for a few minutes.",
       "invalid_auth": "The box refused this user name or password. If they are right, check that Disable SSH Password is off in the CoreELEC settings on the box, under Services.",
-      "not_coreelec": "The login works, but this device runs neither CoreELEC nor LibreELEC.",
+      "not_coreelec": "The login works, but this device runs neither CoreELEC nor LibreELEC. Check the address.",
       "unknown": "Something unexpected went wrong. The details are in the Home Assistant log."
     },
     "step": {
+      "new_identity": {
+        "title": "The box has a new SSH identity",
+        "description": "The SSH host key of the device at {host} is not the one Home Assistant knows for your box. That is normal after CoreELEC was installed again, or for a new box at this address. Otherwise, another device may have taken the address: do not enter the password, and check the address first.",
+        "data": {
+          "password": "Password"
+        },
+        "data_description": {
+          "password": "The SSH password. Installing CoreELEC again sets it back to the default."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Log in to the box again",
+        "description": "The box at {host} no longer accepts the saved login.",
+        "data": {
+          "password": "Password"
+        },
+        "data_description": {
+          "password": "The SSH password that is set on the box now."
+        }
+      },
+      "reconfigure": {
+        "title": "Change the address or login",
+        "data": {
+          "host": "Host",
+          "password": "Password",
+          "port": "Port",
+          "username": "Username"
+        },
+        "data_description": {
+          "host": "The IP address or host name of the box.",
+          "password": "The SSH password that is set on the box.",
+          "port": "The SSH port. CoreELEC uses 22.",
+          "username": "CoreELEC uses root."
+        }
+      },
       "user": {
         "title": "Add a CoreELEC box",
         "description": "Home Assistant reads the box over SSH once a minute. Turn SSH on first: in the CoreELEC settings on the box, under Services.",

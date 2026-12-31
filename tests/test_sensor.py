@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 import logging
+from typing import Any
 
 import pytest
 from pytest_homeassistant_custom_component.common import (
@@ -9,13 +10,26 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
+from custom_components.coreelec.const import DOMAIN
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, EntityCategory
+from homeassistant.const import (
+    CONF_PORT,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+    EntityCategory,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from .fake_box import OUTPUT, FakeBox, a_minute_later, with_line, without
+from .fake_box import (
+    OTHER_MAC,
+    OUTPUT,
+    FakeBox,
+    a_minute_later,
+    with_line,
+    without,
+)
 
 PREFIX = "sensor.ugoos_am9_pro_"
 
@@ -130,6 +144,28 @@ async def test_box_off_and_on_again(
     await box.start()
     await _wait(hass, 3)
     assert _shown(hass)["memory_usage"] == ("32.1", "%")
+
+
+async def test_another_saved_box_at_the_address_is_not_shown_as_this_one(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    other: FakeBox,
+    saved: dict[str, Any],
+) -> None:
+    """Both run from one backup, so the login works on both."""
+    MockConfigEntry(
+        domain=DOMAIN, unique_id=OTHER_MAC, data={**saved, CONF_PORT: 1}
+    ).add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    other.restore_backup_of(box)
+    await box.stop()
+    await other.start()
+
+    await _wait(hass, 1)
+
+    assert other.commands != []
+    assert {state for state, _ in _shown(hass).values()} == {STATE_UNAVAILABLE}
 
 
 async def test_box_off_when_home_assistant_starts(
