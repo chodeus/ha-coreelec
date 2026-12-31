@@ -353,6 +353,27 @@ async def test_offered_box_that_was_reinstalled_since(
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
+async def test_open_offer_warns_when_another_box_was_added_at_its_address(
+    hass: HomeAssistant, box: FakeBox, other: FakeBox, login: dict[str, Any]
+) -> None:
+    (offer,) = await _announce(hass, box)
+    await box.stop()
+    await other.start()
+    added = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}, data=login
+    )
+    assert added["type"] is FlowResultType.CREATE_ENTRY
+    await other.stop()
+    await box.start()
+
+    form = await hass.config_entries.flow.async_configure(
+        offer["flow_id"], {CONF_PASSWORD: box.password}
+    )
+
+    assert box.passwords_seen == []
+    assert form["step_id"] == "new_identity"
+
+
 async def test_saved_box_that_is_offered_after_a_reinstall(
     hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
 ) -> None:

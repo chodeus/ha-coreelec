@@ -118,6 +118,7 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
                 moved = host != saved and not await _async_is_at(entry, saved)
                 self._abort_if_unique_id_configured({CONF_HOST: host} if moved else {})
         # A box that was reinstalled is still at its address, with a new host key.
+        # Whatever the SSH port: an announced address belongs to one machine.
         if await self._async_saved_at(host):
             return self.async_abort(reason="already_configured")
 
@@ -191,7 +192,8 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
                     data[CONF_HOST_KEY] = await async_get_host_key(
                         data[CONF_HOST], data[CONF_PORT]
                     )
-                if step_id == "user":
+                # An offer can be older than the box that is saved at its address.
+                if step_id in ("user", "zeroconf_confirm"):
                     await self._async_check_host_key(data)
                 reading = await _async_read(data)
             except CoreElecHostKeyError:
