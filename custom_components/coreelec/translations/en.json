@@ -7,13 +7,13 @@
     "error": {
       "cannot_connect": "The box could not be read over SSH. Check the address, and that SSH is on in the CoreELEC settings on the box, under Services. After several wrong passwords, the box can refuse every connection for a few minutes.",
       "invalid_auth": "The box refused this user name or password. If they are right, check that Disable SSH Password is off in the CoreELEC settings on the box, under Services.",
-      "not_coreelec": "The login works, but this device runs neither CoreELEC nor LibreELEC.",
+      "not_coreelec": "The login works, but this device runs neither CoreELEC nor LibreELEC. Check the address.",
       "unknown": "Something unexpected went wrong. The details are in the Home Assistant log."
     },
     "step": {
       "new_identity": {
         "title": "The box has a new SSH identity",
-        "description": "The SSH host key of the device at {host} is not the one Home Assistant knows for this box. That is normal after CoreELEC was installed again. If it was not, another device may have taken the address: do not enter the password, and check the address first.",
+        "description": "The SSH host key of the device at {host} is not the one Home Assistant saved for your box. That is normal after CoreELEC was installed again, or for a new box at this address. Otherwise, another device may have taken the address: do not enter the password, and check the address first.",
         "data": {
           "password": "Password"
         },
