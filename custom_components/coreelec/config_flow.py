@@ -71,17 +71,6 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Add a box."""
-        if user_input is not None:
-            # If another device answers at the address of a saved box, warn first.
-            self._known = next(
-                (
-                    {CONF_HOST_KEY: entry.data[CONF_HOST_KEY]}
-                    for entry in self._async_current_entries(include_ignore=False)
-                    if entry.data[CONF_HOST] == user_input[CONF_HOST]
-                    and entry.data[CONF_PORT] == user_input[CONF_PORT]
-                ),
-                {CONF_HOST_KEY: None},
-            )
         return await self._async_step_login("user", LOGIN_SCHEMA, user_input)
 
     async def async_step_reconfigure(
@@ -132,6 +121,8 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
                     data[CONF_HOST_KEY] = await async_get_host_key(
                         data[CONF_HOST], data[CONF_PORT]
                     )
+                if step_id == "user":
+                    self._check_host_key(data)
                 reading = await _async_read(data)
             except CoreElecHostKeyError:
                 self._known = data
@@ -154,6 +145,17 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
             description_placeholders={"host": self._known.get(CONF_HOST, "")},
         )
+
+    def _check_host_key(self, data: Mapping[str, Any]) -> None:
+        """Raise if a device we do not know answers at the address of a saved box."""
+        saved = {
+            entry.data[CONF_HOST_KEY]
+            for entry in self._async_current_entries(include_ignore=False)
+            if entry.data[CONF_HOST] == data[CONF_HOST]
+            and entry.data[CONF_PORT] == data[CONF_PORT]
+        }
+        if saved and data[CONF_HOST_KEY] not in saved:
+            raise CoreElecHostKeyError
 
     async def _async_save(
         self, data: dict[str, Any], reading: Reading
