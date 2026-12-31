@@ -41,8 +41,12 @@ async def test_connection_is_kept_open(box: FakeBox, client: CoreElecClient) -> 
 async def test_commands_at_the_same_time_share_the_connection(
     box: FakeBox, client: CoreElecClient
 ) -> None:
-    await asyncio.gather(client.async_run("first"), client.async_run("second"))
+    outputs = await asyncio.gather(
+        client.async_run("first"), client.async_run("second")
+    )
 
+    assert outputs == [OUTPUT, OUTPUT]
+    assert box.commands == ["first", "second"]
     assert box.passwords_seen == [box.password]
 
 
