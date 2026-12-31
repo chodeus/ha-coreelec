@@ -1,0 +1,19 @@
+{
+  "entity": {
+    "sensor": {
+      "cpu_usage": { "default": "mdi:cpu-64-bit" },
+      "failed_services": { "default": "mdi:alert-circle" },
+      "gpu_usage": { "default": "mdi:expansion-card" },
+      "load_15m": { "default": "mdi:gauge" },
+      "load_1m": { "default": "mdi:gauge" },
+      "load_5m": { "default": "mdi:gauge" },
+      "memory_usage": { "default": "mdi:memory" },
+      "network_in": { "default": "mdi:download-network" },
+      "network_out": { "default": "mdi:upload-network" },
+      "running_services": { "default": "mdi:cog" },
+      "storage_usage": { "default": "mdi:harddisk" },
+      "swap_usage": { "default": "mdi:swap-horizontal" },
+      "version": { "default": "mdi:television-box" }
+    }
+  }
+}
