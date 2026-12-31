@@ -4,12 +4,14 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.coreelec.client import async_get_host_key
-from custom_components.coreelec.const import CONF_HOST_KEY
+from custom_components.coreelec.const import CONF_HOST_KEY, DOMAIN
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
+from homeassistant.core import HomeAssistant
 
-from .fake_box import FakeBox
+from .fake_box import MAC, FakeBox
 
 
 @pytest.fixture(autouse=True)
@@ -42,3 +44,13 @@ async def saved(login: dict[str, Any]) -> dict[str, Any]:
     """Return what Home Assistant keeps after the box was added."""
     host_key = await async_get_host_key(login[CONF_HOST], login[CONF_PORT])
     return {**login, CONF_HOST_KEY: host_key}
+
+
+@pytest.fixture
+def entry(hass: HomeAssistant, saved: dict[str, Any]) -> MockConfigEntry:
+    """Return the added box, not loaded yet."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Ugoos AM9 Pro", unique_id=MAC, data=saved
+    )
+    entry.add_to_hass(hass)
+    return entry
