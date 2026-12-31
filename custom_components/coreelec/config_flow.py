@@ -1,5 +1,6 @@
 """Setup, reconfigure and log-in-again forms."""
 
+import asyncio
 from collections.abc import Mapping
 from typing import Any, Final, override
 
@@ -72,6 +73,15 @@ async def _async_is_at(entry: ConfigEntry, host: str) -> bool:
     return entry.unique_id in reading.macs
 
 
+async def _async_resolve(host: str) -> set[str]:
+    """Return the IP addresses of a host, or the host itself if they are unknown."""
+    try:
+        found = await asyncio.get_running_loop().getaddrinfo(host, None)
+    except OSError:
+        return {host}
+    return {str(address[0]) for *_, address in found}
+
+
 class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
     """Adds a box, or changes how to reach or log in to one."""
 
@@ -108,7 +118,8 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
                 moved = host != saved and not await _async_is_at(entry, saved)
                 self._abort_if_unique_id_configured({CONF_HOST: host} if moved else {})
         # A box that was reinstalled is still at its address, with a new host key.
-        self._async_abort_entries_match({CONF_HOST: host})
+        if await self._async_saved_at(host):
+            return self.async_abort(reason="already_configured")
 
         # The MAC address, which identifies saved boxes, is unknown before the login.
         await self.async_set_unique_id(host_key)
@@ -181,7 +192,7 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
                         data[CONF_HOST], data[CONF_PORT]
                     )
                 if step_id == "user":
-                    self._check_host_key(data)
+                    await self._async_check_host_key(data)
                 reading = await _async_read(data)
             except CoreElecHostKeyError:
                 self._known = data
@@ -208,13 +219,21 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
             },
         )
 
-    def _check_host_key(self, data: Mapping[str, Any]) -> None:
+    async def _async_saved_at(self, host: str) -> list[ConfigEntry]:
+        """Return the boxes saved for this address; a name counts as its addresses."""
+        addresses = await _async_resolve(host)
+        return [
+            entry
+            for entry in self._async_current_entries(include_ignore=False)
+            if addresses & await _async_resolve(entry.data[CONF_HOST])
+        ]
+
+    async def _async_check_host_key(self, data: Mapping[str, Any]) -> None:
         """Raise if host keys are saved for this address, but not this one."""
         saved = {
             entry.data[CONF_HOST_KEY]
-            for entry in self._async_current_entries(include_ignore=False)
-            if entry.data[CONF_HOST] == data[CONF_HOST]
-            and entry.data[CONF_PORT] == data[CONF_PORT]
+            for entry in await self._async_saved_at(data[CONF_HOST])
+            if entry.data[CONF_PORT] == data[CONF_PORT]
         }
         if saved and data[CONF_HOST_KEY] not in saved:
             raise CoreElecHostKeyError

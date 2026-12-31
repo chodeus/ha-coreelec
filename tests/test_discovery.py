@@ -1,12 +1,12 @@
 """Boxes that announce themselves on the network."""
 
 from ipaddress import ip_address
+import socket
 from typing import Any
 from unittest.mock import Mock
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
-import pytest_socket
 from zeroconf import DNSCache, ServiceStateChange, Zeroconf
 from zeroconf.asyncio import AsyncServiceInfo
 
@@ -31,12 +31,6 @@ SFTP = "_sftp-ssh._tcp.local."
 
 # What CoreELEC and LibreELEC announce, also while their SSH is off.
 BOX = {"path": "/storage", "u": "root"}
-
-
-@pytest.fixture(autouse=True)
-def _second_address(box: FakeBox) -> None:
-    """Let the box have ::1 as another address."""
-    pytest_socket.socket_allow_hosts(["127.0.0.1", "::1"])
 
 
 async def _announce(
@@ -156,14 +150,50 @@ async def test_saved_box_is_not_offered(
     assert box.passwords_seen == [box.password]
 
 
-async def test_reinstalled_box_is_not_offered_as_a_new_one(
-    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+@pytest.mark.parametrize("saved_as", ["127.0.0.1", "localhost"])
+async def test_reinstalled_box_warns_and_is_not_offered_as_a_new_one(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    saved: dict[str, Any],
+    saved_as: str,
 ) -> None:
+    data = {**saved, CONF_HOST: saved_as}
+    hass.config_entries.async_update_entry(entry, data=data)
     box.reinstall()
     await box.restart()
+    await hass.config_entries.async_setup(entry.entry_id)
 
-    offers = await _announce(hass, box)
-    assert offers == []
+    (form,) = await _announce(hass, box)
+
+    assert form["step_id"] == "new_identity"
+    assert box.passwords_seen == []
+
+
+async def test_new_box_is_offered_while_the_name_of_a_saved_one_is_unknown(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    other: FakeBox,
+    saved: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The name of a box that is off can be unknown, such as one in .local."""
+    look_up = socket.getaddrinfo
+
+    def look_up_without_the_box(host: str, *args: Any, **kwargs: Any) -> Any:
+        if host == "bedroom.local":
+            raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+        return look_up(host, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", look_up_without_the_box)
+    data = {**saved, CONF_HOST: "bedroom.local"}
+    hass.config_entries.async_update_entry(entry, data=data)
+    await box.stop()
+    await other.start()
+
+    (offer,) = await _announce(hass, other)
+    assert offer["context"]["title_placeholders"] == {"name": "LivingRoom (127.0.0.1)"}
 
 
 async def test_saved_box_with_a_second_address_keeps_the_first(
@@ -324,14 +354,13 @@ async def test_offered_box_that_was_reinstalled_since(
 
 
 async def test_saved_box_that_is_offered_after_a_reinstall(
-    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, saved: dict[str, Any]
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
 ) -> None:
-    """Saved by name, so its announced address does not tell that it is known."""
-    data = {**saved, CONF_HOST: "localhost"}
-    hass.config_entries.async_update_entry(entry, data=data)
+    """It also has a new address, so only the login shows that it is known."""
     box.reinstall()
+    box.addresses = ["::1"]
     await box.restart()
-    (offer,) = await _announce(hass, box)
+    (offer,) = await _announce(hass, box, "::1")
 
     result = await hass.config_entries.flow.async_configure(
         offer["flow_id"], {CONF_PASSWORD: box.password}
@@ -339,4 +368,5 @@ async def test_saved_box_that_is_offered_after_a_reinstall(
     await hass.async_block_till_done()
 
     assert result["reason"] == "already_configured"
+    assert entry.data[CONF_HOST] == "::1"
     assert hass.states.get(MEMORY).state == "32.1"
