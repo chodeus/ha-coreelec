@@ -137,7 +137,8 @@ async def test_ignored_box_is_not_offered_again(
 async def test_offer_goes_away_when_the_box_is_added_by_hand(
     hass: HomeAssistant, box: FakeBox, login: dict[str, Any]
 ) -> None:
-    await _announce(hass, box)
+    offers = await _announce(hass, box)
+    assert len(offers) == 1
 
     await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_USER}, data=login
@@ -283,8 +284,9 @@ async def test_boxes_that_swapped_addresses_are_followed(
     await other.start()
 
     await _announce(hass, box, "::1")
-    await _announce(hass, other)
+    offers = await _announce(hass, other)
 
+    assert offers == []
     assert entry.data[CONF_HOST] == "::1"
     assert other_entry.data[CONF_HOST] == "127.0.0.1"
 
