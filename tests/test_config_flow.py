@@ -271,9 +271,16 @@ async def test_reconfigure_warns_before_it_logs_in_with_a_new_host_key(
     assert hass.states.get(MEMORY).state == "32.1"
 
 
-@pytest.mark.parametrize("source", ["add", "reconfigure"])
+@pytest.mark.parametrize(
+    ("source", "reason"),
+    [("add", "already_configured"), ("reconfigure", "reconfigure_successful")],
+)
 async def test_box_stays_the_same_with_another_network_adapter(
-    hass: HomeAssistant, entry: MockConfigEntry, login: dict[str, Any], source: str
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    login: dict[str, Any],
+    source: str,
+    reason: str,
 ) -> None:
     """Saved while it only had Wi-Fi; its new cable adapter now comes first."""
     hass.config_entries.async_update_entry(entry, unique_id=WIFI_MAC)
@@ -283,6 +290,6 @@ async def test_box_stays_the_same_with_another_network_adapter(
 
     result = await _submit(hass, form, login)
 
-    assert result["reason"] in ("already_configured", "reconfigure_successful")
+    assert result["reason"] == reason
     assert entry.unique_id == WIFI_MAC
     assert hass.config_entries.async_entries(DOMAIN) == [entry]
