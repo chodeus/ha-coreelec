@@ -16,9 +16,11 @@ jobs:
     uses: chodeus/chodeus-ops/.github/workflows/python-ci.yml@10f0a824780911b6c261e2acd0cab50803ef9b8e # main
     with:
       python_versions: '["3.14"]'
-      # asyncssh in the version that Home Assistant itself installs.
+      # The second install moves packages to the versions that Home Assistant pins.
       install_command: |
         pip install -r requirements-dev.txt
-        pip install "$(jq -r '.requirements[]' "$(python -c 'import homeassistant; print(*homeassistant.__path__)')/components/sftp_storage/manifest.json")"
+        ha=$(python -c 'import homeassistant; print(*homeassistant.__path__)')
+        pip install -c "$ha/package_constraints.txt" -r requirements-dev.txt \
+          "$(jq -r '.requirements[]' "$ha/components/sftp_storage/manifest.json")"
       lint_command: ruff check . && ruff format --check . && mypy
       test_command: pytest -q -n auto --timeout 60
