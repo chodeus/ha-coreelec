@@ -11,6 +11,5 @@ CONF_HOST_KEY: Final = "host_key"
 
 DEFAULT_PORT: Final = 22
 DEFAULT_USERNAME: Final = "root"
-DEFAULT_PASSWORD: Final = "coreelec"  # noqa: S105
 
 UPDATE_INTERVAL: Final = timedelta(minutes=1)
