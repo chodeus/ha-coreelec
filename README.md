@@ -58,4 +58,4 @@ CPU usage and network speed are unknown for the first minute, because they need 
 - It works inside your home network. Home Assistant connects straight to the box, so nothing has to be reachable from the internet: do not forward the SSH port of the box on your router.
 - The connection is encrypted, and the saved password is only sent to a device with the SSH host key of the box.
 - Home Assistant stores the password as readable text in its own configuration, as it does for other integrations.
-- When the password on the box was changed, Home Assistant asks for the new one. When the box has a new SSH host key, it warns you before you enter the password.
+- When the password on the box was changed, Home Assistant asks for the new one. When the box has a new SSH host key, it warns you before the password is sent.
