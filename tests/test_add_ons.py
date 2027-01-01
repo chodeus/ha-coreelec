@@ -563,6 +563,13 @@ async def test_add_ons_that_are_not_known_yet(
         ([RC], "2.2.0+source.1", None),
         ([FINAL, BETA], "2.2.0~beta9", "2.2.0"),
         ([FINAL, BETA], "2.2.0~rc2", "2.2.0"),
+        # The newest version is not always the last that was published.
+        ([NEW, FINAL, OLD], "2.1.20", "2.2.0"),
+        (
+            [BETA | {"published_at": "2026-12-31T12:00:00Z"}, RC],
+            "2.2.0~beta9",
+            "2.2.0-RC1",
+        ),
         # A beta that is on the page, in spite of how its file is named.
         (
             [
@@ -658,6 +665,27 @@ async def test_page_with_two_add_ons(
     assert result["title"] == "Example Player, Example Skin"
     assert hass.states.get(PLAYER).state == STATE_ON
     assert hass.states.get(SKIN).state == STATE_OFF
+
+
+async def test_names_that_run_together(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, github: FakeGitHub
+) -> None:
+    box.kodi.add_ons["script.tools_script.example"] = ("Example Tools", "1.0.0")
+    file = "script.tools_script.example-1.0.0.zip"
+    github.projects = {
+        "example/player_script.tools": [NEW],
+        "example/player": [zip_release("v1.0.0", "2026-12-31T04:18:35Z", file)],
+    }
+    await _load(hass, entry)
+
+    for project in github.projects:
+        page = f"https://github.com/{project}"
+        await _submit(hass, await _open_form(hass, entry), page)
+
+    assert set(hass.states.async_entity_ids("update")) == {
+        PLAYER,
+        "update.ugoos_am9_pro_example_tools_update",
+    }
 
 
 async def test_update_that_was_installed(

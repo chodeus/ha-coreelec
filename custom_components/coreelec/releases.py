@@ -127,7 +127,13 @@ def find_update(
         and (takes_prereleases or not one.is_prerelease)
         and _is_newer(one)
     ]
-    return max(newer, key=lambda one: one.published_at, default=None)
+    if built_at is not None:
+        return max(newer, key=lambda one: one.published_at, default=None)
+    return max(
+        newer,
+        key=lambda one: (_line(one.version), one.stage, one.published_at),
+        default=None,
+    )
 
 
 async def async_get_releases(hass: HomeAssistant, project: str) -> list[Release]:

@@ -135,7 +135,8 @@ def _add_ons(page: ConfigSubentry) -> list[ReleaseDescription]:
     """Describe the add-ons that a page has files for."""
     return [
         ReleaseDescription(
-            key=f"{page.unique_id}_{add_on_id}",
+            # The ID of an add-on can have an underscore in it, but no slash.
+            key=f"{page.unique_id}/{add_on_id}",
             translation_key="add_on",
             translation_placeholders={"name": name},
             title=name,

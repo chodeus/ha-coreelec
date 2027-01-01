@@ -89,7 +89,7 @@ Home Assistant looks at the GitHub pages below when it starts, twice a day after
 1. Go to **Settings > Devices & services > CoreELEC** and choose **Add Kodi add-on**.
 2. Paste the address of the page that the zip file came from, such as `https://github.com/owner/project`.
 
-It works for releases with a zip file that has the ID and the version of an add-on on your box in its name, such as `script.example-1.2.3.zip`. Without the version in its name, the tag of the release must be the version, such as `v1.2.3`.
+It works for releases with a zip file that has the ID and the version of an add-on on your box in its name, such as `script.example-1.2.3.zip`. Without the version in its name, the tag of the release must be the version, such as `v1.2.3`. This does not work for a repository add-on, such as `repository.example`.
 
 If you install another add-on from the same page later, add the page again. To stop the notices, open the menu with the three dots next to the add-on on the page of the integration and choose **Delete**.
 

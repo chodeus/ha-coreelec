@@ -83,7 +83,7 @@
       "entry_type": "Kodi add-on",
       "error": {
         "no_answer": "Home Assistant could not get the releases from GitHub. Check its internet connection, or try again in an hour: GitHub limits how often it answers.",
-        "no_zip_file": "Home Assistant found no release on this page with a zip file and a version for an add-on on your box. Check the address, that the add-on is installed, and that Kodi runs. The file needs a name such as script.example-1.2.3.zip, with the ID and the version of the add-on. Without the version in its name, the tag of the release must be the version, such as v1.2.3.",
+        "no_zip_file": "Home Assistant found no release on this page with a zip file and a version for an add-on on your box. Check the address, that the add-on is installed, and that Kodi runs. The file needs a name such as script.example-1.2.3.zip, with the ID and the version of the add-on. Without the version in its name, the tag of the release must be the version, such as v1.2.3. This does not work for a repository add-on, such as repository.example.",
         "not_github": "This is not the address of a project on GitHub. It looks like github.com/owner/project."
       },
       "initiate_flow": {
