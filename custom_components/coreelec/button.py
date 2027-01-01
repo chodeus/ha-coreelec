@@ -10,11 +10,12 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .client import CoreElecInterruptedError
+from .client import CoreElecError, CoreElecInterruptedError
 from .coordinator import CoreElecConfigEntry
 from .entity import CoreElecEntity, action_errors
 
-PARALLEL_UPDATES = 1
+# The client already runs one command at a time.
+PARALLEL_UPDATES = 0
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -22,6 +23,8 @@ class CoreElecButtonDescription(ButtonEntityDescription):
     """A button and the fixed command it runs on the box."""
 
     command: str
+    # Errors that come although the command did its work.
+    expected_errors: tuple[type[CoreElecError], ...] = ()
 
 
 BUTTONS: Final = (
@@ -39,6 +42,8 @@ BUTTONS: Final = (
         device_class=ButtonDeviceClass.RESTART,
         entity_category=EntityCategory.CONFIG,
         command="systemctl reboot",
+        # The restart can end the SSH server before it reports that the command ran.
+        expected_errors=(CoreElecInterruptedError,),
     ),
 )
 
@@ -62,6 +67,6 @@ class CoreElecButton(CoreElecEntity, ButtonEntity):
     @override
     async def async_press(self) -> None:
         """Run the command."""
-        # A box that restarts can hang up before it reports that the command ran.
-        with action_errors(), suppress(CoreElecInterruptedError):
-            await self.coordinator.client.async_run(self.entity_description.command)
+        description = self.entity_description
+        with action_errors(), suppress(*description.expected_errors):
+            await self.coordinator.client.async_run(description.command)

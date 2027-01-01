@@ -1,4 +1,4 @@
-"""Reads the box once a minute."""
+"""Reads the box on a timer."""
 
 from typing import override
 

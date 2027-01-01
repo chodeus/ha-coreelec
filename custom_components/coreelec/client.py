@@ -24,7 +24,7 @@ HOST_KEY_TYPES: Final = (
 
 
 class CoreElecError(Exception):
-    """The box could not be read."""
+    """The box could not be reached, or did not do what was asked."""
 
 
 class CoreElecAuthError(CoreElecError):
@@ -36,7 +36,7 @@ class CoreElecHostKeyError(CoreElecError):
 
 
 class CoreElecInterruptedError(CoreElecError):
-    """The connection broke after the command had started."""
+    """The command had started, but gave no result."""
 
 
 @asynccontextmanager
@@ -92,9 +92,10 @@ class CoreElecClient:
         if self._connection is None or self._connection.is_closed():
             self._connection = await self._async_connect()
         result = await self._connection.run(command, errors="replace")
-        # A connection lost halfway gives partial output, no error and no status.
-        if result.exit_status is None:
-            raise CoreElecInterruptedError("The connection broke")
+        # A lost connection gives partial output and no status, a killed command
+        # gives a signal. Neither raises an error by itself.
+        if result.exit_status is None or result.exit_signal:
+            raise CoreElecInterruptedError("The command was cut off")
         if result.exit_status != 0:
             raise CoreElecError(f"The command ended with status {result.exit_status}")
         return str(result.stdout)

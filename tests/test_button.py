@@ -47,15 +47,18 @@ async def test_button_runs_its_command(
     assert box.commands == [command]
 
 
-async def test_reboot_that_ends_the_connection_is_not_an_error(
-    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+@pytest.mark.parametrize("cut_off", ["loses_connection", "kills_commands"])
+async def test_only_a_reboot_may_cut_off_its_own_command(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, cut_off: str
 ) -> None:
     await hass.config_entries.async_setup(entry.entry_id)
-    box.loses_connection = True
+    setattr(box, cut_off, True)
 
     await _press(hass, REBOOT)
-
     assert box.commands[-1] == "systemctl reboot"
+
+    with pytest.raises(HomeAssistantError, match="The command was cut off"):
+        await _press(hass, RESTART_KODI)
 
 
 async def test_user_sees_why_a_button_failed(

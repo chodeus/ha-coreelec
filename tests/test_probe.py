@@ -169,6 +169,7 @@ def test_cable_speed_needs_a_cable(unplugged: str) -> None:
     [
         ("1080i50hz", "1080i50hz"),
         ("smpte24hz", "smpte24hz"),
+        ("576cvbs", "576cvbs"),
         ("null", None),
         ("invalid", None),
         ("dummy_l", None),

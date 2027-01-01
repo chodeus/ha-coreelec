@@ -54,7 +54,7 @@ If the box is not offered, choose **Add integration**, then **CoreELEC**, and en
 | Uptime | When the box was started |
 | System version | The installed CoreELEC version |
 
-A sensor appears once the box has given a value for it. CPU usage and network speed need two readings, so they follow a few seconds after the rest. Without swap or a network cable, that sensor stays away.
+A sensor appears once the box has given a value for it. CPU usage and network speed need two readings, so they follow a few seconds after the rest. A box that has never had swap or a network cable gets no sensor for it.
 
 ## Buttons
 
