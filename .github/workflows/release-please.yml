@@ -1,0 +1,22 @@
+# From chodeus-ops templates/caller-release-please.yml. Opens or updates the release PR; merging that PR cuts the release.
+
+name: Release Please
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  release:
+    permissions:
+      contents: write
+      pull-requests: write
+      # The called workflow approves the CI runs of its release PR.
+      actions: write
+    # No `automerge`: a release waits for a merge by hand.
+    uses: chodeus/chodeus-ops/.github/workflows/release-please.yml@10f0a824780911b6c261e2acd0cab50803ef9b8e # main
+    secrets:
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}

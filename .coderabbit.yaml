@@ -12,6 +12,9 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
+    # Skips release-please's release PR
+    ignore_title_keywords:
+      - "chore(main): release"
   path_filters:
     - "!**/*.png"
   path_instructions:
