@@ -20,6 +20,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.translation import async_translate_state
 from homeassistant.util import dt as dt_util
 
 from .fake_box import (
@@ -54,8 +55,8 @@ def _stack_traces(caplog: pytest.LogCaptureFixture) -> list[str]:
     ]
 
 
-async def _wait(hass: HomeAssistant, minutes: int) -> None:
-    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=minutes))
+async def _wait(hass: HomeAssistant, seconds: int = 61) -> None:
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=seconds))
     await hass.async_block_till_done(wait_background_tasks=True)
 
 
@@ -70,23 +71,24 @@ async def test_all_sensors(
         seconds=10
     )
     assert shown == {
-        "cpu_usage": (STATE_UNKNOWN, "%"),
         "gpu_usage": ("11", "%"),
         "memory_usage": ("32.1", "%"),
         "storage_usage": ("0.6", "%"),
         "load_1_min": ("1.86", None),
         "load_5_min": ("1.89", None),
         "load_15_min": ("1.91", None),
-        "network_in": (STATE_UNKNOWN, "kB/s"),
-        "network_out": (STATE_UNKNOWN, "kB/s"),
+        "network_cable_speed": ("1000", "Mbit/s"),
         "temperature": ("39.3", "°C"),
+        "picture_output": ("2160p60hz", None),
+        "hdr_type": ("sdr", None),
         "running_services": ("25", None),
         "failed_services": ("0", None),
+        "last_kodi_crash": ("2026-12-29T00:47:43+00:00", None),
         "system_version": ("22.0-Piers", None),
     }
 
     box.output = a_minute_later(OUTPUT)
-    await _wait(hass, 1)
+    await _wait(hass, 6)
 
     shown = _shown(hass)
     assert shown["cpu_usage"] == ("25.0", "%")
@@ -94,15 +96,89 @@ async def test_all_sensors(
     assert shown["network_out"] == ("0.1", "kB/s")
 
 
+async def test_box_is_read_twice_at_first_and_then_once_a_minute(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    await hass.config_entries.async_setup(entry.entry_id)
+    readings = []
+
+    for seconds in (3, 6, 50, 61):
+        await _wait(hass, seconds)
+        readings.append(len(box.commands))
+
+    assert readings == [1, 2, 2, 3]
+
+
+async def test_usage_is_back_a_few_seconds_after_a_restart_was_seen(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    await hass.config_entries.async_setup(entry.entry_id)
+    box.output = a_minute_later(OUTPUT)
+    await _wait(hass, 6)
+    box.output = with_line(OUTPUT, "/proc/sys/kernel/random/boot_id", "another-boot")
+    await _wait(hass)
+    assert _shown(hass)["cpu_usage"] == (STATE_UNKNOWN, "%")
+
+    box.output = a_minute_later(box.output)
+    await _wait(hass, 6)
+
+    assert _shown(hass)["cpu_usage"] == ("25.0", "%")
+
+
+async def test_box_that_is_off_is_asked_once_a_minute(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    await hass.config_entries.async_setup(entry.entry_id)
+    await box.stop()
+    await _wait(hass, 6)
+    await box.start()
+
+    await _wait(hass, 6)
+    assert _shown(hass)["memory_usage"][0] == STATE_UNAVAILABLE
+
+    await _wait(hass)
+    assert _shown(hass)["memory_usage"][0] == "32.1"
+
+
 async def test_chip_temperature_is_not_the_rooms(
     hass: HomeAssistant, entry: MockConfigEntry
 ) -> None:
     await hass.config_entries.async_setup(entry.entry_id)
 
-    sensors = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
 
-    assert len(sensors) == 14
-    assert {sensor.entity_category for sensor in sensors} == {EntityCategory.DIAGNOSTIC}
+    assert {(entity.domain, entity.entity_category) for entity in entities} == {
+        ("button", EntityCategory.CONFIG),
+        ("sensor", EntityCategory.DIAGNOSTIC),
+    }
+
+
+@pytest.mark.parametrize(
+    ("status", "text"),
+    [
+        # All that the HDMI driver of CoreELEC 22 can say.
+        ("SDR", "SDR"),
+        ("HDR10-GAMMA_ST2084", "HDR10"),
+        ("HDR10Plus-VSIF", "HDR10+"),
+        ("HDR10-GAMMA_HLG", "HLG"),
+        ("HDR10-others", "Other HDR"),
+        ("DolbyVision-Std", "Dolby Vision"),
+        ("DolbyVision-Lowlatency", "Dolby Vision (low latency)"),
+    ],
+)
+async def test_hdr_type_in_words(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, status: str, text: str
+) -> None:
+    source = "/sys/class/amhdmitx/amhdmitx0/hdmi_hdr_status"
+    box.output = with_line(OUTPUT, source, status)
+
+    await hass.config_entries.async_setup(entry.entry_id)
+
+    state = _shown(hass)["hdr_type"][0]
+    shown = async_translate_state(
+        hass, state, "sensor", DOMAIN, translation_key="hdr_type", device_class=None
+    )
+    assert shown == text
 
 
 async def test_swap_sensor_only_with_swap(
@@ -115,15 +191,35 @@ async def test_swap_sensor_only_with_swap(
     assert _shown(hass)["swap_usage"] == ("100.0", "%")
 
 
-async def test_gpu_sensor_only_if_the_box_reports_it(
-    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+@pytest.mark.parametrize(
+    ("source", "sensor"),
+    [
+        ("/sys/class/mpgpu/", "gpu_usage"),
+        ("/sys/class/net/eth0/speed", "network_cable_speed"),
+        ("/sys/class/display/", "picture_output"),
+        ("/sys/class/amhdmitx/", "hdr_type"),
+        ("crash:", "last_kodi_crash"),
+    ],
+)
+async def test_sensor_appears_with_its_first_value(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    caplog: pytest.LogCaptureFixture,
+    source: str,
+    sensor: str,
 ) -> None:
-    box.output = without(OUTPUT, "/sys/class/mpgpu/")
-
+    box.output = without(OUTPUT, source)
     await hass.config_entries.async_setup(entry.entry_id)
+    assert "memory_usage" in _shown(hass)
+    assert sensor not in _shown(hass)
 
-    assert "cpu_usage" in _shown(hass)
-    assert "gpu_usage" not in _shown(hass)
+    box.output = OUTPUT
+    await _wait(hass)
+    await _wait(hass)
+
+    assert _shown(hass)[sensor][0] not in (STATE_UNKNOWN, STATE_UNAVAILABLE)
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
 
 
 async def test_box_off_and_on_again(
@@ -135,14 +231,14 @@ async def test_box_off_and_on_again(
     await hass.config_entries.async_setup(entry.entry_id)
 
     await box.stop()
-    await _wait(hass, 1)
+    await _wait(hass)
     assert {state for state, _ in _shown(hass).values()} == {STATE_UNAVAILABLE}
-    await _wait(hass, 2)
+    await _wait(hass)
     assert caplog.text.count("Error fetching Ugoos AM9 Pro data") == 1
     assert _stack_traces(caplog) == []
 
     await box.start()
-    await _wait(hass, 3)
+    await _wait(hass)
     assert _shown(hass)["memory_usage"] == ("32.1", "%")
 
 
@@ -162,7 +258,7 @@ async def test_another_saved_box_at_the_address_is_not_shown_as_this_one(
     await box.stop()
     await other.start()
 
-    await _wait(hass, 1)
+    await _wait(hass)
 
     assert other.commands != []
     assert {state for state, _ in _shown(hass).values()} == {STATE_UNAVAILABLE}
@@ -180,7 +276,7 @@ async def test_box_off_when_home_assistant_starts(
     assert _stack_traces(caplog) == []
 
     await box.start()
-    await _wait(hass, 1)
+    await _wait(hass)
     assert entry.state is ConfigEntryState.LOADED
     assert _shown(hass)["memory_usage"] == ("32.1", "%")
 

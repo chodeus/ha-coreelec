@@ -13,7 +13,13 @@ from .client import (
     CoreElecError,
     CoreElecHostKeyError,
 )
-from .const import CONF_HOST_KEY, DOMAIN, LOGGER, UPDATE_INTERVAL
+from .const import (
+    CONF_HOST_KEY,
+    DOMAIN,
+    LOGGER,
+    SECOND_READING_AFTER,
+    UPDATE_INTERVAL,
+)
 from .probe import COMMAND, Reading, parse
 
 type CoreElecConfigEntry = ConfigEntry[CoreElecCoordinator]
@@ -35,13 +41,14 @@ class CoreElecCoordinator(DataUpdateCoordinator[Reading]):
             name=entry.title,
             update_interval=UPDATE_INTERVAL,
         )
-        self._client = client
+        self.client = client
 
     @override
     async def _async_update_data(self) -> Reading:
         """Read the box; self.data still holds the last good reading."""
+        self.update_interval = UPDATE_INTERVAL
         try:
-            reading = parse(await self._client.async_run(COMMAND), self.data)
+            reading = parse(await self.client.async_run(COMMAND), self.data)
         except CoreElecAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except CoreElecHostKeyError as err:
@@ -55,6 +62,8 @@ class CoreElecCoordinator(DataUpdateCoordinator[Reading]):
             if other is not self.config_entry and other.unique_id in reading.macs:
                 raise UpdateFailed("Another of your boxes answers at this address")
         self._close_login_form()
+        if self.data is None or self.data.boot_id != reading.boot_id:
+            self.update_interval = SECOND_READING_AFTER
         return reading
 
     def _close_login_form(self) -> None:

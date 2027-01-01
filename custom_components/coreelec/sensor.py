@@ -17,25 +17,22 @@ from homeassistant.const import (
     UnitOfRatio,
     UnitOfTemperature,
 )
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
-from .coordinator import CoreElecConfigEntry, CoreElecCoordinator
-from .probe import Reading
+from .coordinator import CoreElecConfigEntry
+from .entity import CoreElecEntity
+from .probe import HDR_TYPES, Reading
 
 PARALLEL_UPDATES = 0
 
 
 @dataclass(frozen=True, kw_only=True)
 class CoreElecSensorDescription(SensorEntityDescription):
-    """A sensor, its value in a reading, and whether the box has it."""
+    """A sensor and its value in a reading."""
 
     value_fn: Callable[[Reading], StateType | datetime]
-    exists_fn: Callable[[Reading], bool] = lambda _: True
 
 
 SENSORS = (
@@ -53,7 +50,6 @@ SENSORS = (
         native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda reading: reading.gpu_usage,
-        exists_fn=lambda reading: reading.gpu_usage is not None,
     ),
     CoreElecSensorDescription(
         key="memory_usage",
@@ -70,7 +66,6 @@ SENSORS = (
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=1,
         value_fn=lambda reading: reading.swap_usage,
-        exists_fn=lambda reading: reading.swap_usage is not None,
     ),
     CoreElecSensorDescription(
         key="storage_usage",
@@ -122,12 +117,32 @@ SENSORS = (
         value_fn=lambda reading: reading.network_out,
     ),
     CoreElecSensorDescription(
+        key="cable_speed",
+        translation_key="cable_speed",
+        device_class=SensorDeviceClass.DATA_RATE,
+        native_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
+        suggested_display_precision=0,
+        value_fn=lambda reading: reading.cable_speed,
+    ),
+    CoreElecSensorDescription(
         key="temperature",
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=1,
         value_fn=lambda reading: reading.temperature,
+    ),
+    CoreElecSensorDescription(
+        key="picture_mode",
+        translation_key="picture_mode",
+        value_fn=lambda reading: reading.picture_mode,
+    ),
+    CoreElecSensorDescription(
+        key="hdr_type",
+        translation_key="hdr_type",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(HDR_TYPES.values()),
+        value_fn=lambda reading: reading.hdr_type,
     ),
     CoreElecSensorDescription(
         key="running_services",
@@ -140,6 +155,12 @@ SENSORS = (
         translation_key="failed_services",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda reading: reading.failed_services,
+    ),
+    CoreElecSensorDescription(
+        key="last_crash",
+        translation_key="last_crash",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda reading: reading.last_crash,
     ),
     CoreElecSensorDescription(
         key="uptime",
@@ -159,37 +180,32 @@ async def async_setup_entry(
     entry: CoreElecConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Create a sensor for everything this box can report."""
+    """Create each sensor as soon as the box has given its first value."""
     coordinator = entry.runtime_data
-    async_add_entities(
-        CoreElecSensor(coordinator, description)
-        for description in SENSORS
-        if description.exists_fn(coordinator.data)
-    )
+    created: set[str] = set()
+
+    @callback
+    def _create() -> None:
+        new = [
+            sensor
+            for sensor in SENSORS
+            if sensor.key not in created
+            and sensor.value_fn(coordinator.data) is not None
+        ]
+        if new:
+            created.update(sensor.key for sensor in new)
+            async_add_entities(CoreElecSensor(coordinator, sensor) for sensor in new)
+
+    _create()
+    entry.async_on_unload(coordinator.async_add_listener(_create))
 
 
-class CoreElecSensor(CoordinatorEntity[CoreElecCoordinator], SensorEntity):
+class CoreElecSensor(CoreElecEntity, SensorEntity):
     """One value from the latest reading."""
 
     # Diagnostic, so Home Assistant leaves the chip's temperature out of the room's.
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_has_entity_name = True
     entity_description: CoreElecSensorDescription
-
-    def __init__(
-        self, coordinator: CoreElecCoordinator, description: CoreElecSensorDescription
-    ) -> None:
-        """Tie the sensor to its box."""
-        super().__init__(coordinator)
-        self.entity_description = description
-        mac = str(coordinator.config_entry.unique_id)
-        self._attr_unique_id = f"{mac}_{description.key}"
-        self._attr_device_info = DeviceInfo(
-            connections={(CONNECTION_NETWORK_MAC, mac)},
-            identifiers={(DOMAIN, mac)},
-            model=coordinator.data.model,
-            name=coordinator.config_entry.title,
-        )
 
     @property
     @override

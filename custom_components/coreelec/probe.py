@@ -14,16 +14,30 @@ from .client import CoreElecError
 # Both make the same announcement on the network, so discovery finds both.
 SYSTEMS: Final = ("coreelec", "libreelec")
 
+# What the HDMI driver says, and the state of the sensor.
+HDR_TYPES: Final = {
+    "SDR": "sdr",
+    "HDR10-GAMMA_ST2084": "hdr10",
+    "HDR10Plus-VSIF": "hdr10_plus",
+    "HDR10-GAMMA_HLG": "hlg",
+    "HDR10-others": "other_hdr",
+    "DolbyVision-Std": "dolby_vision",
+    "DolbyVision-Lowlatency": "dolby_vision_low_latency",
+}
+
 # Read-only and fixed: nothing a user types may ever be put into this text.
 # Every line it prints starts with the name of its source and a colon.
 COMMAND: Final = """\
 grep -Hs "" /etc/os-release /proc/device-tree/model /proc/device-tree/coreelec-dt-id \
 /proc/sys/kernel/random/boot_id /proc/uptime /proc/loadavg /proc/meminfo \
 /sys/class/thermal/thermal_zone*/temp /sys/class/mpgpu/utilization \
+/sys/class/display/mode /sys/class/amhdmitx/amhdmitx0/hdmi_hdr_status \
 /sys/class/net/eth*/address /sys/class/net/wlan*/address \
+/sys/class/net/eth*/speed \
 /sys/class/net/eth*/statistics/[rt]x_bytes /sys/class/net/wlan*/statistics/[rt]x_bytes
 grep -Hs "^cpu " /proc/stat
 df -Pk /storage | sed "s/^/storage:/"
+stat -c %Y /storage/.kodi/temp/kodi_crashlog_*.log 2>/dev/null | sed "s/^/crash:/"
 systemctl list-units --type=service --state=running,failed --plain --no-legend \
 | sed "s/^/service:/"
 """
@@ -60,7 +74,11 @@ class Reading:
     load_15m: float
     network_in: int | None
     network_out: int | None
+    cable_speed: int | None
     temperature: float | None
+    picture_mode: str | None
+    hdr_type: str | None
+    last_crash: datetime | None
     running_services: int | None
     failed_services: int | None
 
@@ -102,6 +120,10 @@ def parse(output: str, previous: Reading | None = None) -> Reading:
     load_1m, load_5m, load_15m = map(float, files["/proc/loadavg"][0].split()[:3])
     temperatures = [int(value) / 1000 for value in _first_lines(files, "/temp")]
     gpu = _first_lines(files, "/mpgpu/utilization")
+    hdr_type = "".join(files["/sys/class/amhdmitx/amhdmitx0/hdmi_hdr_status"])
+    # An adapter without a cable says -1, or nothing at all.
+    cable_speed = max(map(int, _first_lines(files, "/speed")), default=-1)
+    crashes = [int(seconds) for seconds in files["crash"]]
     services = [line.split()[3] for line in files["service"]]
 
     return Reading(
@@ -129,7 +151,11 @@ def parse(output: str, previous: Reading | None = None) -> Reading:
         load_15m=load_15m,
         network_in=network_in,
         network_out=network_out,
+        cable_speed=cable_speed if cable_speed > 0 else None,
         temperature=round(max(temperatures), 1) if temperatures else None,
+        picture_mode="".join(files["/sys/class/display/mode"]) or None,
+        hdr_type=HDR_TYPES.get(hdr_type),
+        last_crash=dt_util.utc_from_timestamp(max(crashes)) if crashes else None,
         # No services at all means systemctl failed: sshd itself is one.
         running_services=services.count("running") if services else None,
         failed_services=services.count("failed") if services else None,

@@ -1,4 +1,4 @@
-"""CoreELEC box stats for Home Assistant, read over SSH."""
+"""A CoreELEC box in Home Assistant, over SSH."""
 
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
@@ -6,11 +6,11 @@ from homeassistant.core import HomeAssistant
 from .client import CoreElecClient
 from .coordinator import CoreElecConfigEntry, CoreElecCoordinator
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.BUTTON, Platform.SENSOR]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: CoreElecConfigEntry) -> bool:
-    """Connect to the box and create its sensors."""
+    """Connect to the box and create its entities."""
     client = CoreElecClient(entry.data)
     entry.async_on_unload(client.async_close)
 
@@ -22,5 +22,5 @@ async def async_setup_entry(hass: HomeAssistant, entry: CoreElecConfigEntry) -> 
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: CoreElecConfigEntry) -> bool:
-    """Remove the sensors; the connection closes after them."""
+    """Remove the entities; the connection closes after them."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

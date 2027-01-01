@@ -1,10 +1,10 @@
 # CoreELEC for Home Assistant
 
-Shows how a CoreELEC box is doing, as sensors in Home Assistant: CPU, GPU, memory, storage, network, temperature, services and uptime. It reads the box over SSH once a minute and installs nothing on it.
+Shows how a CoreELEC box is doing, as sensors in Home Assistant: CPU, GPU, memory, storage, network, temperature, picture output, services and uptime. Two buttons restart Kodi or the whole box. It reads the box over SSH once a minute and installs nothing on it.
 
 ## Boxes
 
-Any box that runs CoreELEC. It was developed with a Ugoos AM9 Pro on CoreELEC 22.
+Any box that runs CoreELEC. It is tested on a Ugoos AM9 Pro with CoreELEC 22.
 
 - **Other Ugoos boxes:** CoreELEC also supports the AM6, AM6B, AM7, AM8, AM8 Pro, AM9, SK1, SK4, X3 Pro, X4 and X5M Pro. They are untested.
 - **LibreELEC** is accepted too, and also untested.
@@ -39,22 +39,35 @@ If the box is not offered, choose **Add integration**, then **CoreELEC**, and en
 | Sensor | What it shows |
 | --- | --- |
 | CPU usage | Average since the last reading |
-| GPU usage | At the moment of the reading; only if the box reports it |
+| GPU usage | At the moment of the reading |
 | Memory usage | Memory in use |
-| Swap usage | Only on a box with swap |
+| Swap usage | Swap space in use |
 | Storage usage | How full `/storage` is |
 | Load (1, 5 and 15 min) | The system load |
 | Network in, Network out | Average speed since the last reading, cable and Wi-Fi together |
+| Network cable speed | The speed that the box and the router or switch agreed on |
 | Temperature | The hottest sensor of the chip |
+| Picture output | The resolution and refresh rate sent to the TV, such as `2160p60hz` |
+| HDR type | What is sent to the TV: SDR, HDR10, HDR10+, HLG or Dolby Vision |
 | Running services, Failed services | Number of system services |
+| Last Kodi crash | When Kodi last crashed, if it ever did |
 | Uptime | When the box was started |
 | System version | The installed CoreELEC version |
 
-CPU usage and network speed are unknown for the first minute, because they need two readings.
+A sensor appears once the box has given a value for it. CPU usage and network speed need two readings, so they follow a few seconds after the rest. Without swap or a network cable, that sensor stays away.
+
+## Buttons
+
+| Button | What it does |
+| --- | --- |
+| Restart Kodi | Restarts only Kodi. Whatever is playing stops. |
+| Reboot | Restarts the whole box. |
+
+There is no button that switches the box off, because the integration could not switch it on again.
 
 ## Good to know
 
-- The integration logs in as `root`, the user CoreELEC has for SSH. It only runs one fixed command, which reads and changes nothing.
+- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with one fixed command, which changes nothing. Only the buttons change something, each with a fixed command of its own.
 - It works inside your home network. Home Assistant connects straight to the box, so nothing has to be reachable from the internet: do not forward the SSH port of the box on your router.
 - The connection is encrypted, and the saved password is only sent to a device with the SSH host key of the box.
 - Home Assistant stores the password as readable text in its own configuration, as it does for other integrations.

@@ -35,6 +35,10 @@ class CoreElecHostKeyError(CoreElecError):
     """The SSH host key is not the one saved for this box."""
 
 
+class CoreElecInterruptedError(CoreElecError):
+    """The connection broke after the command had started."""
+
+
 @asynccontextmanager
 async def _ssh_errors() -> AsyncIterator[None]:
     """Give SSH work a time limit and raise its failures as our own errors."""
@@ -89,6 +93,8 @@ class CoreElecClient:
             self._connection = await self._async_connect()
         result = await self._connection.run(command, errors="replace")
         # A connection lost halfway gives partial output, no error and no status.
+        if result.exit_status is None:
+            raise CoreElecInterruptedError("The connection broke")
         if result.exit_status != 0:
             raise CoreElecError(f"The command ended with status {result.exit_status}")
         return str(result.stdout)
