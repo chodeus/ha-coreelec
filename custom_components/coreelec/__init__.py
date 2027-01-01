@@ -4,12 +4,15 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
 from .client import CoreElecClient
+from .const import CONF_REMOTE
 from .coordinator import CoreElecConfigEntry, CoreElecCoordinator
+from .remote_page import async_add_remote_page
 
 PLATFORMS = [
     Platform.BUTTON,
     Platform.MEDIA_PLAYER,
     Platform.SENSOR,
+    Platform.TEXT,
     Platform.UPDATE,
 ]
 
@@ -23,6 +26,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: CoreElecConfigEntry) -> 
     await entry.runtime_data.async_config_entry_first_refresh()
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    if entry.options.get(CONF_REMOTE):
+        async_add_remote_page(hass, entry)
     return True
 
 

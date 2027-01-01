@@ -169,7 +169,8 @@ async def test_what_is_left_out(
 ) -> None:
     box.kodi.play("film")
     await _load(hass, entry, freezer)
-    assert await async_setup_component(hass, "diagnostics", {})
+    ready = await async_setup_component(hass, "diagnostics", {})
+    assert ready
     client = await hass_client()
     answer = await client.get(f"/api/diagnostics/config_entry/{entry.entry_id}")
     assert answer.status == HTTPStatus.OK

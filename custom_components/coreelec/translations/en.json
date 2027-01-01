@@ -154,9 +154,25 @@
         "state": { "not_playing": "Not playing" }
       }
     },
+    "text": {
+      "keyboard": { "name": "Keyboard" }
+    },
     "update": {
       "add_on": { "name": "{name} update" },
       "system": { "name": "System update" }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configure this box",
+        "data": {
+          "remote": "Remote dashboard"
+        },
+        "data_description": {
+          "remote": "Adds a page to the sidebar with the keys of the remote, the volume, the keyboard and the player. Every user of this Home Assistant can open it."
+        }
+      }
     }
   },
   "exceptions": {

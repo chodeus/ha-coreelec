@@ -15,6 +15,8 @@ CONF_PROJECT: Final = "project"
 CONF_ADD_ONS: Final = "add_ons"
 # The pages that were found, by the ID of the add-on. See Page in finder.py.
 CONF_PAGES: Final = "pages"
+# Whether the user wants a page with a remote, see remote_page.py.
+CONF_REMOTE: Final = "remote"
 
 DEFAULT_PORT: Final = 22
 DEFAULT_USERNAME: Final = "root"
