@@ -222,6 +222,20 @@ async def test_sensor_appears_with_its_first_value(
     assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
 
 
+async def test_sensor_stays_while_it_has_no_value(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    await hass.config_entries.async_setup(entry.entry_id)
+    box.output = without(OUTPUT, "/sys/class/net/eth0/speed")
+
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    shown = _shown(hass)
+    assert shown["network_cable_speed"] == (STATE_UNKNOWN, "Mbit/s")
+    assert "swap_usage" not in shown
+
+
 async def test_box_off_and_on_again(
     hass: HomeAssistant,
     entry: MockConfigEntry,

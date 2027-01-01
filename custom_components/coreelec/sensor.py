@@ -18,6 +18,7 @@ from homeassistant.const import (
     UnitOfTemperature,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 
@@ -181,23 +182,27 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Create each sensor as soon as the box has given its first value."""
-    coordinator = entry.runtime_data
-    created: set[str] = set()
+    waiting = [CoreElecSensor(entry.runtime_data, sensor) for sensor in SENSORS]
+    registry = er.async_get(hass)
+    known = {
+        old.unique_id
+        for old in er.async_entries_for_config_entry(registry, entry.entry_id)
+    }
 
     @callback
     def _create() -> None:
-        new = [
+        # One that the user already has stays, also while it has no value.
+        ready = [
             sensor
-            for sensor in SENSORS
-            if sensor.key not in created
-            and sensor.value_fn(coordinator.data) is not None
+            for sensor in waiting
+            if sensor.native_value is not None or sensor.unique_id in known
         ]
-        if new:
-            created.update(sensor.key for sensor in new)
-            async_add_entities(CoreElecSensor(coordinator, sensor) for sensor in new)
+        if ready:
+            waiting[:] = [sensor for sensor in waiting if sensor not in ready]
+            async_add_entities(ready)
 
     _create()
-    entry.async_on_unload(coordinator.async_add_listener(_create))
+    entry.async_on_unload(entry.runtime_data.async_add_listener(_create))
 
 
 class CoreElecSensor(CoreElecEntity, SensorEntity):

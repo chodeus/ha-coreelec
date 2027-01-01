@@ -164,6 +164,21 @@ def test_cable_speed_needs_a_cable(unplugged: str) -> None:
     assert parse(output + second_adapter).cable_speed == 100
 
 
+@pytest.mark.parametrize(
+    ("mode", "shown"),
+    [
+        ("1080i50hz", "1080i50hz"),
+        ("smpte24hz", "smpte24hz"),
+        ("null", None),
+        ("invalid", None),
+        ("dummy_l", None),
+    ],
+)
+def test_picture_mode_needs_a_tv(mode: str, shown: str | None) -> None:
+    output = with_line(OUTPUT, "/sys/class/display/mode", mode)
+    assert parse(output).picture_mode == shown
+
+
 def test_new_hdr_type_is_not_taken_for_another_one() -> None:
     source = "/sys/class/amhdmitx/amhdmitx0/hdmi_hdr_status"
 

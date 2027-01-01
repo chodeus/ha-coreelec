@@ -120,6 +120,7 @@ def parse(output: str, previous: Reading | None = None) -> Reading:
     load_1m, load_5m, load_15m = map(float, files["/proc/loadavg"][0].split()[:3])
     temperatures = [int(value) / 1000 for value in _first_lines(files, "/temp")]
     gpu = _first_lines(files, "/mpgpu/utilization")
+    picture_mode = "".join(files["/sys/class/display/mode"])
     hdr_type = "".join(files["/sys/class/amhdmitx/amhdmitx0/hdmi_hdr_status"])
     # An adapter without a cable says -1, or nothing at all.
     cable_speed = max(map(int, _first_lines(files, "/speed")), default=-1)
@@ -153,7 +154,8 @@ def parse(output: str, previous: Reading | None = None) -> Reading:
         network_out=network_out,
         cable_speed=cable_speed if cable_speed > 0 else None,
         temperature=round(max(temperatures), 1) if temperatures else None,
-        picture_mode="".join(files["/sys/class/display/mode"]) or None,
+        # Without a TV the driver names no real mode: null, invalid or dummy_l.
+        picture_mode=picture_mode if "hz" in picture_mode else None,
         hdr_type=HDR_TYPES.get(hdr_type),
         last_crash=dt_util.utc_from_timestamp(max(crashes)) if crashes else None,
         # No services at all means systemctl failed: sshd itself is one.
