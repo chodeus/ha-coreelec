@@ -75,6 +75,7 @@ SENSORS = (
     CoreElecSensorDescription(
         key="swap_usage",
         translation_key="swap_usage",
+        entity_registry_enabled_default=False,
         native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=1,
@@ -98,6 +99,7 @@ SENSORS = (
     CoreElecSensorDescription(
         key="load_5m",
         translation_key="load_5m",
+        entity_registry_enabled_default=False,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=2,
         value_fn=lambda reading: reading.load_5m,
@@ -105,6 +107,7 @@ SENSORS = (
     CoreElecSensorDescription(
         key="load_15m",
         translation_key="load_15m",
+        entity_registry_enabled_default=False,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=2,
         value_fn=lambda reading: reading.load_15m,
@@ -132,6 +135,7 @@ SENSORS = (
     CoreElecSensorDescription(
         key="cable_speed",
         translation_key="cable_speed",
+        entity_registry_enabled_default=False,
         device_class=SensorDeviceClass.DATA_RATE,
         native_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
         suggested_display_precision=0,
@@ -180,6 +184,7 @@ SENSORS = (
     CoreElecSensorDescription(
         key="running_services",
         translation_key="running_services",
+        entity_registry_enabled_default=False,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda reading: reading.running_services,
     ),

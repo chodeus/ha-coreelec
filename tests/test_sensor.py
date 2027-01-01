@@ -11,7 +11,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.coreelec.const import DOMAIN
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import RELOAD_AFTER_UPDATE_DELAY, ConfigEntryState
 from homeassistant.const import (
     CONF_PORT,
     STATE_UNAVAILABLE,
@@ -34,6 +34,14 @@ from .fake_box import (
 )
 
 PREFIX = "sensor.ugoos_am9_pro_"
+# The sensors that few people need, and what each shows on a box with swap.
+OFF_AT_FIRST = {
+    "load_5_min": ("1.89", None),
+    "load_15_min": ("1.91", None),
+    "network_cable_speed": ("1000", "Mbit/s"),
+    "running_services": ("25", None),
+    "swap_usage": ("100.0", "%"),
+}
 
 
 def _shown(hass: HomeAssistant) -> dict[str, tuple[str, str | None]]:
@@ -97,16 +105,12 @@ async def test_all_sensors(
         "memory_usage": ("32.1", "%"),
         "storage_usage": ("0.6", "%"),
         "load_1_min": ("1.86", None),
-        "load_5_min": ("1.89", None),
-        "load_15_min": ("1.91", None),
-        "network_cable_speed": ("1000", "Mbit/s"),
         "temperature": ("39.3", "°C"),
         "picture_output": ("2160p60hz", None),
         "hdr_type": ("sdr", None),
         "color_format": ("ycbcr_444", None),
         "color_depth": ("8", "bit"),
         "internal_storage_wear": ("10", "%"),
-        "running_services": ("25", None),
         "failed_services": ("0", None),
         "last_kodi_crash": ("2026-12-29T00:47:43+00:00", None),
         "system_version": ("22.0-Piers", None),
@@ -252,7 +256,7 @@ async def test_failed_services_are_named(
     failed = hass.states.get(f"{PREFIX}failed_services")
     assert failed.state == "2"
     assert failed.attributes["services"] == ["smbd.service", "kodi.service"]
-    assert "services" not in hass.states.get(f"{PREFIX}running_services").attributes
+    assert "services" not in hass.states.get(f"{PREFIX}memory_usage").attributes
 
 
 @pytest.mark.parametrize(
@@ -300,21 +304,34 @@ async def test_film_without_sound(
     assert _shown(hass)["audio_format"] == ("unknown", None)
 
 
-async def test_swap_sensor_only_with_swap(
+async def test_sensors_that_few_need_start_disabled(
     hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
 ) -> None:
     box.output = with_line(OUTPUT, "/proc/meminfo:SwapTotal", " 1000 kB")
-
     await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    registry = er.async_get(hass)
 
-    assert _shown(hass)["swap_usage"] == ("100.0", "%")
+    disabled = {
+        entity.entity_id.removeprefix(PREFIX)
+        for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if entity.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    }
+    assert disabled == set(OFF_AT_FIRST)
+    assert not set(OFF_AT_FIRST) & set(_shown(hass))
+
+    for sensor in OFF_AT_FIRST:
+        registry.async_update_entity(f"{PREFIX}{sensor}", disabled_by=None)
+    await _wait(hass, RELOAD_AFTER_UPDATE_DELAY + 1)
+
+    shown = _shown(hass)
+    assert {sensor: shown.get(sensor) for sensor in OFF_AT_FIRST} == OFF_AT_FIRST
 
 
 @pytest.mark.parametrize(
     ("source", "sensor"),
     [
         ("/sys/class/mpgpu/", "gpu_usage"),
-        ("/sys/class/net/eth0/speed", "network_cable_speed"),
         ("/sys/class/display/", "picture_output"),
         ("/sys/class/amhdmitx/", "hdr_type"),
         ("/sys/class/amhdmitx/", "color_depth"),
@@ -348,14 +365,14 @@ async def test_sensor_stays_while_it_has_no_value(
     hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
 ) -> None:
     await hass.config_entries.async_setup(entry.entry_id)
-    box.output = without(OUTPUT, "/sys/class/net/eth0/speed")
+    box.output = without(OUTPUT, "/sys/class/mpgpu/")
 
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
 
-    shown = _shown(hass)
-    assert shown["network_cable_speed"] == (STATE_UNKNOWN, "Mbit/s")
-    assert "swap_usage" not in shown
+    assert _shown(hass)["gpu_usage"] == (STATE_UNKNOWN, "%")
+    # Not even one that is off: the box has never had swap.
+    assert er.async_get(hass).async_get(f"{PREFIX}swap_usage") is None
 
 
 async def test_box_off_and_on_again(
