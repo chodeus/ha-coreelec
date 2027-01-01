@@ -1,0 +1,5 @@
+hold_key:
+  target:
+    entity:
+      integration: coreelec
+      domain: button

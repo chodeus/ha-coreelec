@@ -8,12 +8,15 @@ from typing import Any, Final, override
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
 from homeassistant.components.button.const import ButtonDeviceClass
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceResponse
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .client import CoreElecError, CoreElecInterruptedError
+from .const import DOMAIN
 from .coordinator import CoreElecConfigEntry, CoreElecCoordinator
 from .entity import CoreElecEntity, action_errors
+from .keys import KEYS, async_hold_key, async_press_key
 
 # The box runs one command at a time anyway, and Kodi takes one key at a time.
 PARALLEL_UPDATES = 0
@@ -26,17 +29,17 @@ class CoreElecButtonDescription(ButtonEntityDescription):
     press: Callable[[CoreElecCoordinator], Awaitable[Any]]
     # Errors that come although the button did its work.
     expected_errors: tuple[type[CoreElecError], ...] = ()
+    # Returns True if it was only pressed once, because a remote repeats it here.
+    hold: Callable[[CoreElecCoordinator], Awaitable[bool]] | None = None
 
 
 def _key(name: str) -> CoreElecButtonDescription:
-    """Return the button for a key that Kodi knows by this name."""
+    """Return the button for a key of the remote."""
     return CoreElecButtonDescription(
         key=name,
         translation_key=name,
-        # Like a real remote: Kodi's own Input.Select does nothing during a film.
-        press=lambda box: box.kodi.async_request(
-            "Input.ButtonEvent", button=name, keymap="R1"
-        ),
+        press=lambda box: async_press_key(box.kodi, name),
+        hold=lambda box: async_hold_key(box.kodi, name),
     )
 
 
@@ -58,12 +61,7 @@ BUTTONS: Final = (
         # The restart can end the SSH server before it reports that the command ran.
         expected_errors=(CoreElecInterruptedError,),
     ),
-    *(_key(name) for name in ("up", "down", "left", "right", "select", "back")),
-    CoreElecButtonDescription(
-        key="home",
-        translation_key="home",
-        press=lambda box: box.kodi.async_request("Input.Home"),
-    ),
+    *(_key(name) for name in KEYS),
 )
 
 
@@ -89,3 +87,12 @@ class CoreElecButton(CoreElecEntity, ButtonEntity):
         description = self.entity_description
         with action_errors(), suppress(*description.expected_errors):
             await description.press(self.coordinator)
+
+    async def async_hold_key(self) -> ServiceResponse:
+        """Hold the key, and tell if it is one to press again and again instead."""
+        if (hold := self.entity_description.hold) is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="not_a_key"
+            )
+        with action_errors():
+            return {"repeat": await hold(self.coordinator)}

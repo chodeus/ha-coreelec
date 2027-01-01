@@ -140,11 +140,11 @@ class Kodi:
         add_on = self.add_ons.installed.get(add_on_id) if self.add_ons else None
         return add_on.version if add_on else None
 
-    async def async_request(self, method: str, **params: Any) -> None:
-        """Ask Kodi to do something."""
+    async def async_request(self, method: str, **params: Any) -> Any:
+        """Ask Kodi something, or to do something, and return its result."""
         if self._session is None:
             raise CoreElecError("There is no connection to Kodi")
-        await self._session.async_request(method, **params)
+        return await self._session.async_request(method, **params)
 
     @callback
     def async_read(self) -> None:

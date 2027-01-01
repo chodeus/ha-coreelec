@@ -107,10 +107,27 @@ A page that you enter replaces the one that was found. If you install another ad
 | --- | --- |
 | Up, Down, Left, Right, OK, Back | Like the keys of a remote: they move through the menus, and during a film OK shows Kodi's controls. |
 | Home | Opens Kodi's home screen. A film goes on. |
+| Menu | Opens the menu for what is selected. During a film, it shows Kodi's controls. |
+| Info | Shows details about what is selected, or about the film. |
 | Restart Kodi | Restarts only Kodi. Whatever is playing stops. |
 | Reboot | Restarts the whole box. |
 
 When a screensaver is on, the first key only ends it.
+
+**To hold a key**, for example in an automation, use the action **Hold key** (`coreelec.hold_key`) with its button. It does what a long press on a real remote does:
+
+| Held key | In the menus | During a film in full screen |
+| --- | --- | --- |
+| OK | Opens the menu for what is selected | Pauses it, or goes on |
+| Back | Opens the home screen | Stops it |
+| Up | Like a press | Switches to the next sound track |
+| Down | Like a press | Switches to the next subtitles, or turns them off |
+| Menu | Opens the options beside a list | Like a press |
+
+- **Music in full screen:** OK and Back do the same as during a film, and Left and Right rewind and fast-forward.
+- **Live TV and radio:** OK opens the list of channels instead.
+- **PM4K, and players made from it,** show a film in a window of their own, and decide themselves what a held key does there.
+- Where Kodi has nothing else for a held key, it acts like a press.
 
 There is no button that switches the box off, because the integration could not switch it on again.
 
@@ -152,7 +169,7 @@ cards:
 
 ## Good to know
 
-- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with two fixed commands, asks Kodi what it plays, which add-ons it has and what it does with their updates, and fetches Kodi's copy of the poster; none of this changes anything. Only the controls of the player, the buttons and the keyboard do, when you use them.
+- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with two fixed commands, asks Kodi what it plays, which add-ons it has, what it does with their updates and, when you hold an arrow key, which of its windows is open, and fetches Kodi's copy of the poster; none of this changes anything. Only the controls of the player, the buttons and the keyboard do, when you use them.
 - For the update notices, Home Assistant asks GitHub about the projects that your system and your add-ons from a zip file name, and searches there for the IDs of these add-ons. Nothing else about the box is sent.
 - It works inside your home network. Home Assistant connects straight to the box, so nothing has to be reachable from the internet: do not forward the SSH port of the box on your router.
 - The connection is encrypted, and the saved password is only sent to a device with the SSH host key of the box.

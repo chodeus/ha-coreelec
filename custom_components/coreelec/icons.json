@@ -4,7 +4,9 @@
       "back": { "default": "mdi:arrow-u-left-top" },
       "down": { "default": "mdi:chevron-down" },
       "home": { "default": "mdi:home" },
+      "info": { "default": "mdi:information-outline" },
       "left": { "default": "mdi:chevron-left" },
+      "menu": { "default": "mdi:menu" },
       "right": { "default": "mdi:chevron-right" },
       "select": { "default": "mdi:circle-outline" },
       "up": { "default": "mdi:chevron-up" }
@@ -34,5 +36,8 @@
     "text": {
       "keyboard": { "default": "mdi:keyboard" }
     }
+  },
+  "services": {
+    "hold_key": { "service": "mdi:gesture-tap-hold" }
   }
 }
