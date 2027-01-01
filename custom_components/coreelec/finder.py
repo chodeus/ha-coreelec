@@ -1,6 +1,6 @@
 """Finds the GitHub pages that the add-ons from a zip file came from."""
 
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Final, TypedDict
 
@@ -68,7 +68,7 @@ def found_pages(entry: CoreElecConfigEntry) -> dict[str, FoundPage]:
 
 
 class PageFinder:
-    """Looks for pages when the add-ons on a box change, and twice a day."""
+    """Looks for pages when add-ons change and twice a day, or hourly if it failed."""
 
     def __init__(self, hass: HomeAssistant, entry: CoreElecConfigEntry) -> None:
         """Belong to the box of this entry."""
@@ -79,7 +79,8 @@ class PageFinder:
         self._next_look = dt_util.utcnow()
         # The add-ons at the last look; None if that one left something for the next.
         self._seen: Mapping[str, AddOn] | None = None
-        self._failed_at: dict[str, float] = {}
+        # When each add-on was looked for last.
+        self._turns: dict[str, float] = {}
 
     @callback
     def async_look(self) -> None:
@@ -117,23 +118,34 @@ class PageFinder:
             named = _parse(await self._box.client.async_run(COMMAND))
         except CoreElecError as err:
             raise _LaterError(err) from err
-        from_zip = [add_on_id for add_on_id in named if add_on_id in installed]
+        entered = _entered_by_hand(self._entry)
         known: Mapping[str, Page] = self._entry.data.get(CONF_PAGES, {})
-        pages = {key: page for key, page in known.items() if key in from_zip}
+        # Not by what is installed: Kodi does not list an add-on while it updates it.
+        pages = {
+            add_on_id: page
+            for add_on_id, page in known.items()
+            if add_on_id in named and add_on_id not in entered
+        }
         self._async_save(pages)
+        due = [
+            add_on_id
+            for add_on_id in named
+            if (add_on := installed.get(add_on_id))
+            and self._is_due(pages.get(add_on_id), add_on.version)
+        ]
         search = _Search(self._hass)
-        # The one that failed last comes last, so that it cannot hold up the others.
-        for add_on_id in sorted(from_zip, key=lambda one: self._failed_at.get(one, 0)):
+        # Who had a turn goes to the end, so that it cannot hold up the others.
+        for add_on_id in sorted(due, key=lambda one: self._turns.get(one, 0)):
+            if search.is_long_enough:
+                raise _LaterError("GitHub was asked enough for this hour")
+            self._turns[add_on_id] = dt_util.utcnow().timestamp()
             page, add_on = pages.get(add_on_id), installed[add_on_id]
-            if page and not self._is_due(page, add_on.version):
-                continue
             old = page["project"] if page else None
             try:
                 new = await search.async_find(
-                    add_on_id, add_on.version, [old, *named[add_on_id]]
+                    add_on_id, add_on.version, named[add_on_id], old
                 )
             except (ClientError, TimeoutError) as err:
-                self._failed_at[add_on_id] = dt_util.utcnow().timestamp()
                 raise _LaterError(f"{add_on_id}: {err!r}") from err
             if page and is_lower(add_on.version, page["version"]):
                 # Another variant, or so old that no page has it any more.
@@ -147,9 +159,9 @@ class PageFinder:
             )
             self._async_save(pages)
 
-    def _is_due(self, page: Page, version: str) -> bool:
+    def _is_due(self, page: Page | None, version: str) -> bool:
         """Tell if an add-on must be looked for again."""
-        if page["version"] != version:
+        if page is None or page["version"] != version:
             return True
         if (at := page["in_vain_at"]) is None:
             # A project that was found can be gone since.
@@ -176,21 +188,24 @@ class _Search:
         self._hass = hass
         self._answers: dict[tuple[object, str], list[Any]] = {}
 
+    @property
+    def is_long_enough(self) -> bool:
+        """Tell if the other add-ons have to wait for the next look."""
+        return len(self._answers) >= SHARE
+
     async def async_find(
-        self, add_on_id: str, version: str, named: Iterable[str | None]
+        self, add_on_id: str, version: str, named: list[str], old: str | None
     ) -> str | None:
         """Return the project that has this version of an add-on."""
-        if len(self._answers) >= SHARE:
-            raise _LaterError("GitHub was asked enough for this hour")
         file = zip_of(add_on_id)
 
         async def _async_has(project: str, *, exactly: bool) -> bool:
             releases = await self._async_ask(async_get_releases, project)
             return has_version(file, releases, version, exactly=exactly)
 
-        originals = list(dict.fromkeys(filter(None, named)))
-        for exactly in (True, False):
-            for project in originals:
+        known = list(dict.fromkeys([old, *named] if old else named))
+        for projects, exactly in ((known, True), (named, False)):
+            for project in projects:
                 if await _async_has(project, exactly=exactly):
                     return project
         # Anyone can publish one of these, so the version must be the same, and only one
@@ -198,7 +213,7 @@ class _Search:
         namesakes = await self._async_ask(async_get_namesakes, add_on_id)
         copies = [
             copy
-            for project in originals
+            for project in known
             for copy in await self._async_ask(async_get_copies, project)
         ]
         found = [

@@ -111,15 +111,9 @@ def has_version(
         tag = VERSION_TAG.match(release.tag)
         for found in filter(None, map(file.fullmatch, release.files)):
             name = found[1] or (tag[1] if tag else "")
-            if not name:
-                continue
-            if _parts(name) == _parts(version):
-                return True
-            # The name can say more, such as the generation of Kodi in 1.2.0+matrix.1.
-            if (
-                not exactly
-                and _rank(name) == _rank(version)
-                and _words(version) <= _words(name)
+            if name and (
+                _parts(name) == _parts(version)
+                or (not exactly and _says_more(name, version))
             ):
                 return True
     return False
@@ -246,8 +240,10 @@ def _parts(version: str) -> list[str]:
     return re.findall(r"\d+|[^\W\d_]+", version.lower())
 
 
-def _words(version: str) -> set[str]:
-    return set(re.findall(r"[^\W\d_]+", version.lower()))
+def _says_more(name: str, version: str) -> bool:
+    """Tell if a name is this version and more, such as 1.2.0+matrix.1 for 1.2.0."""
+    added, own = (_parts(one.lstrip("0123456789.")) for one in (name, version))
+    return _rank(name) == _rank(version) and added[: len(own)] == own
 
 
 def _line(version: str) -> tuple[int, ...]:

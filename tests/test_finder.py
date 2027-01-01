@@ -293,26 +293,53 @@ async def test_other_variant_of_an_add_on(
     assert _notices(hass) == {PLAYER}
 
 
+@pytest.mark.parametrize("generation", ["", "+matrix.1"])
+@pytest.mark.parametrize("own", ["-own", "-1", "+20261201"])
 async def test_variants_that_count_alike(
     hass: HomeAssistant,
     entry: MockConfigEntry,
     box: FakeBox,
     github: FakeGitHub,
     freezer: FrozenDateTimeFactory,
+    own: str,
+    generation: str,
 ) -> None:
-    box.kodi.add_ons["script.example"] = ("Example Player", "2.1.20-own")
+    box.kodi.add_ons["script.example"] = ("Example Player", f"2.1.20{own}")
     github.projects = {
-        PROJECT: _releases("2.1.21", "2.1.20"),
-        COPY: _releases("2.1.22-own", "2.1.21-own", "2.1.20-own"),
+        PROJECT: _releases(f"2.1.21{generation}", f"2.1.20{generation}"),
+        COPY: _releases(f"2.1.22{own}", f"2.1.21{own}", f"2.1.20{own}"),
     }
     github.copies[PROJECT] = [copy(COPY)]
     notice = await _load(hass, entry)
-    assert notice.attributes["latest_version"] == "2.1.22-own"
+    assert notice.attributes["latest_version"] == f"2.1.22{own}"
 
     box.kodi.add_ons["script.example"] = ("Example Player", "2.1.21")
     notice = await _wait(hass, freezer)
 
     assert notice.state == STATE_OFF
+    assert notice.attributes["latest_version"] == "2.1.21"
+
+
+async def test_older_version_of_a_copy(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    github: FakeGitHub,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Another copy has it too, but this is the one that it came from before."""
+    box.kodi.add_ons["script.example"] = ("Example Player", "2.1.21")
+    github.projects = {
+        COPY: _releases("2.1.21", "2.1.20"),
+        "other/Player": _releases("2.1.20"),
+    }
+    github.copies[PROJECT] = [copy(COPY), copy("other/Player")]
+    notice = await _load(hass, entry)
+    assert notice.state == STATE_OFF
+
+    box.kodi.add_ons["script.example"] = ("Example Player", "2.1.20")
+    notice = await _wait(hass, freezer)
+
     assert notice.attributes["latest_version"] == "2.1.21"
 
 
@@ -354,6 +381,7 @@ async def test_page_that_is_gone(
     assert notice.attributes["latest_version"] == "2.1.21"
 
 
+@pytest.mark.parametrize("is_read_meanwhile", [False, True])
 @pytest.mark.parametrize("build", ["2.2.0~beta1+test.3", "2.1.20+test.3"])
 async def test_test_build_that_is_on_no_page(
     hass: HomeAssistant,
@@ -362,10 +390,15 @@ async def test_test_build_that_is_on_no_page(
     github: FakeGitHub,
     freezer: FrozenDateTimeFactory,
     build: str,
+    is_read_meanwhile: bool,
 ) -> None:
+    """Kodi does not list an add-on while it installs another version of it."""
     github.projects[PROJECT] = _releases("2.1.20")
     await _load(hass, entry)
 
+    if is_read_meanwhile:
+        del box.kodi.add_ons["script.example"]
+        await _wait(hass, freezer)
     box.kodi.add_ons["script.example"] = ("Example Player", build)
     notice = await _wait(hass, freezer)
     assert notice.state == STATE_OFF
@@ -555,6 +588,35 @@ async def test_hundreds_of_add_ons(
         questions.append(len(github.asked))
 
     assert max(questions) < 50
+
+
+async def test_add_ons_that_are_on_no_page(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    github: FakeGitHub,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Each one takes an hour, and after twelve hours the first one has its turn."""
+    box.origins = ""
+    for number in range(13):
+        add_on_id = f"script.lost{number}"
+        box.kodi.add_ons[add_on_id] = (f"Lost {number}", "1.0.0")
+        source = f"{add_on_id}/addon.xml:<source>https://github.com/lost/{number}"
+        box.origins = f"/storage/.kodi/addons/{source}\n{box.origins}{add_on_id}\n"
+        for owner in range(10):
+            github.projects[f"owner{owner}/{add_on_id}"] = []
+        github.copies[f"lost/{number}"] = [
+            copy(f"own{one}/{number}") for one in range(10)
+        ]
+    box.origins += "script.example\n"
+    github.projects[NAMESAKE] = _releases("2.1.21", "2.1.20")
+
+    await _load(hass, entry)
+    for _ in range(13):
+        notice = await _wait(hass, freezer, LATER)
+
+    assert notice.state == STATE_ON
 
 
 async def test_page_with_two_add_ons_is_asked_once(
