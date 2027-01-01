@@ -74,6 +74,35 @@
       }
     }
   },
+  "config_subentries": {
+    "add_on": {
+      "abort": {
+        "add_ons_unknown": "Home Assistant has not read the add-ons on this box yet. The box must be on and connected, Kodi must run, and in Kodi's settings, under Services > Control, Allow remote control from applications on this system must be on. Then try again.",
+        "already_configured": "This page was already added."
+      },
+      "entry_type": "Kodi add-on",
+      "error": {
+        "no_answer": "Home Assistant could not get the releases from GitHub. Check its internet connection, or try again in an hour: GitHub limits how often it answers.",
+        "no_zip_file": "No release on this page has a zip file for an add-on on your box. Check the address, and that the add-on is installed. The name of the file must start with the ID of the add-on, such as script.example-1.2.3.zip.",
+        "not_github": "This is not the address of a project on GitHub. It looks like github.com/owner/project."
+      },
+      "initiate_flow": {
+        "user": "Add Kodi add-on"
+      },
+      "step": {
+        "user": {
+          "title": "Get told about updates of an add-on",
+          "description": "For an add-on that you installed from a zip file. One from a Kodi repository does not need this, because Kodi looks for its updates itself.",
+          "data": {
+            "url": "GitHub page"
+          },
+          "data_description": {
+            "url": "The page of the project that the zip file came from, such as github.com/owner/project."
+          }
+        }
+      }
+    }
+  },
   "entity": {
     "button": {
       "back": { "name": "Back" },
@@ -87,6 +116,7 @@
       "up": { "name": "Up" }
     },
     "sensor": {
+      "add_on_updates": { "name": "Add-on updates" },
       "audio_format": {
         "name": "Audio format",
         "state": { "not_playing": "Not playing" }
@@ -125,6 +155,7 @@
       }
     },
     "update": {
+      "add_on": { "name": "{name} update" },
       "system": { "name": "System update" }
     }
   },

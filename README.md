@@ -1,6 +1,6 @@
 # CoreELEC for Home Assistant
 
-Shows in Home Assistant what a CoreELEC box plays and how it is doing, controls it, and tells you when there is a new CoreELEC for it: a media player, the keys of a remote, and sensors for the picture and sound format, CPU, GPU, memory, storage, network, temperature, services and uptime. It works over SSH and installs nothing on the box.
+Shows in Home Assistant what a CoreELEC box plays and how it is doing, controls it, and tells you about new versions of CoreELEC and of add-ons: a media player, the keys of a remote, and sensors for the picture and sound format, CPU, GPU, memory, storage, network, temperature, services and uptime. It works over SSH and installs nothing on the box.
 
 This is an unofficial custom integration. It is not made, supported or endorsed by CoreELEC, Ugoos, Kodi or Home Assistant. Kodi® is a registered trademark of the XBMC Foundation.
 
@@ -68,6 +68,7 @@ The player shows what Kodi plays: the title with its series, season and episode,
 | Last Kodi crash | When Kodi last crashed, if it ever did |
 | Uptime | When the box was started |
 | System version | The installed CoreELEC version |
+| Add-on updates | How many add-ons wait for an update in Kodi, see [Update notices](#update-notices) |
 
 Video format and Audio format change together with the player. Only Kodi 22 tells the Dolby Vision profile, Atmos and DTS:X. HDR type can differ from the video format, for example when the TV does not support Dolby Vision.
 
@@ -77,11 +78,22 @@ The other sensors appear once the box has given a value for them. A box that has
 
 ## Update notices
 
-**System update** tells you when there is a newer CoreELEC for your type of box, with its release notes. Home Assistant also lists it under **Settings > System > Updates**. Nothing is installed from there: you update the box itself, as before.
+A notice tells you when there is a newer version, with its release notes. Home Assistant also lists it under **Settings > System > Updates**. Nothing is installed from there: you update the box itself, as before.
 
-- **Official or custom build:** a build names the GitHub page that it was made from. Home Assistant looks there when it starts, twice a day after that, and when you choose **Check for updates** on the page **Updates**. It looks nowhere else.
-- **Pre-releases** count only if the box runs one that is on that page, or if the page has no normal release of your version or a newer one.
-- **It appears** once that page has a release for your type of box. The **System version** sensor shows what is installed.
+Home Assistant looks at the GitHub pages below when it starts, twice a day after that, and when you choose **Check for updates** on the page **Updates**.
+
+**System update** is for CoreELEC itself. A build names the GitHub page that it was made from, so this works for an official and for a custom build. The notice appears once that page has a release for your type of box. The **System version** sensor shows what is installed.
+
+**Add-ons from a zip file**, such as a Plex player, need their GitHub page once:
+
+1. Go to **Settings > Devices & services > CoreELEC** and choose **Add Kodi add-on**.
+2. Paste the address of the page that the zip file came from, such as `https://github.com/owner/project`.
+
+It works for a page with releases that have a zip file for an add-on on your box. To stop it, open the menu with the three dots next to the add-on on that page and choose **Delete**.
+
+**Add-ons from a Kodi repository** need nothing, because Kodi looks for their updates itself, and installs them unless you changed that. If you set **Updates** to **Notify, but don't install updates** in Kodi's settings, under **System > Add-ons**, the sensor **Add-on updates** shows how many wait.
+
+**Pre-releases** count only if the box runs one that is on that page, or if the page has no normal release of your version or a newer one.
 
 ## Buttons
 

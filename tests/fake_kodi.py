@@ -67,9 +67,15 @@ class FakeKodi:
         self.is_allowed = True
         self.is_stuck = False
         self.is_obedient = True
+        self.refuses: set[str] = set()
         self.answers: dict[str, Any] = deepcopy(RECORDED["nothing"])
         # What happens once after this question, answered or not.
         self.after: dict[str, Callable[[], None]] = {}
+        # Names and versions by ID, and how many of them Kodi counts as outdated.
+        self.add_ons = {"skin.estuary": ("Estuary", "4.1.0")}
+        self.outdated = "0"
+        # What Kodi does with updates: 0 installs them, 1 tells, 2 never looks.
+        self.update_mode = 0
         self.orders: list[tuple[str, dict[str, Any]]] = []
         self.clients: list[_Client] = []
 
@@ -121,6 +127,9 @@ class FakeKodi:
         if is_possible and self.is_obedient and method in ORDERS:
             self.orders.append((method, params))
             return {"result": "OK"}
+        about_add_ons = self._about_add_ons(method, params)
+        if about_add_ons and method not in self.refuses:
+            return {"result": about_add_ons}
         if not is_possible or method not in self.answers:
             return {"error": {"code": -32100, "message": "Failed to execute method."}}
         answer = self.answers[method]
@@ -130,6 +139,27 @@ class FakeKodi:
             if isinstance(names, list) and answer is not None:
                 answer = {name: answer[name] for name in names if name in answer}
         return {"result": answer}
+
+    def _about_add_ons(
+        self, method: str, params: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """Answer a question about add-ons in the form that a real Kodi 21.2 does."""
+        match method, params:
+            case "Settings.GetSettingValue", {"setting": "general.addonupdates"}:
+                return {"value": self.update_mode}
+            case "XBMC.GetInfoLabels", {"labels": ["System.AddonUpdateCount"]}:
+                return {"System.AddonUpdateCount": self.outdated}
+            case "Addons.GetAddons", {"properties": ["name", "version"]}:
+                kind = "xbmc.python.script"
+                end = len(self.add_ons)
+                return {
+                    "addons": [
+                        {"addonid": key, "name": name, "type": kind, "version": version}
+                        for key, (name, version) in self.add_ons.items()
+                    ],
+                    "limits": {"end": end, "start": 0, "total": end},
+                }
+        return None
 
 
 def _filtered(

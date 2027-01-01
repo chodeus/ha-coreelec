@@ -9,6 +9,11 @@ LOGGER: Final = logging.getLogger(__package__)
 DOMAIN: Final = "coreelec"
 CONF_HOST_KEY: Final = "host_key"
 
+# A project on GitHub, and the names of its add-ons in Kodi by their ID.
+ADD_ON: Final = "add_on"
+CONF_PROJECT: Final = "project"
+CONF_ADD_ONS: Final = "add_ons"
+
 DEFAULT_PORT: Final = 22
 DEFAULT_USERNAME: Final = "root"
 DEFAULT_PASSWORD: Final = "coreelec"  # noqa: S105

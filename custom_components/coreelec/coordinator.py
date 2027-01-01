@@ -10,6 +10,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+from .add_ons import AddOns, async_get_add_ons
 from .client import (
     CoreElecAuthError,
     CoreElecClient,
@@ -118,6 +119,7 @@ class Kodi:
         """Belong to this box."""
         # None means not known; a Kodi that is off or plays nothing is known.
         self.playback: Playback | None = None
+        self.add_ons: AddOns | None = None
         self._box = box
         self._session: KodiSession | None = None
         self._reading = False
@@ -169,6 +171,7 @@ class Kodi:
                 if self._session is None:
                     self._async_look_again()
                     return
+                await self._async_read_add_ons(self._session)
             self._looks = 0
         finally:
             self._reading = False
@@ -191,6 +194,16 @@ class Kodi:
             LOGGER.debug("Kodi on %s cannot be read: %s", self._box.name, err)
             self.async_leave()
             return None
+
+    async def _async_read_add_ons(self, session: KodiSession) -> None:
+        try:
+            add_ons = await async_get_add_ons(session.async_request)
+        except CoreElecError as err:
+            LOGGER.debug("No add-ons from Kodi on %s: %s", self._box.name, err)
+            return
+        if add_ons != self.add_ons:
+            self.add_ons = add_ons
+            self._box.async_update_listeners()
 
     @callback
     def _async_show(self, playback: Playback | None) -> None:
