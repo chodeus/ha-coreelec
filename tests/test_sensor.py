@@ -151,6 +151,7 @@ async def test_chip_temperature_is_not_the_rooms(
 
     assert {(entity.domain, entity.entity_category) for entity in entities} == {
         ("button", EntityCategory.CONFIG),
+        ("button", None),
         ("media_player", None),
         ("sensor", EntityCategory.DIAGNOSTIC),
     }

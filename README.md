@@ -1,6 +1,6 @@
 # CoreELEC for Home Assistant
 
-Shows in Home Assistant what a CoreELEC box plays and how it is doing: a media player, and sensors for CPU, GPU, memory, storage, network, temperature, picture output, services and uptime. Two buttons restart Kodi or the whole box. It works over SSH and installs nothing on the box.
+Shows in Home Assistant what a CoreELEC box plays and how it is doing, and controls it: a media player, the keys of a remote, and sensors for CPU, GPU, memory, storage, network, temperature, picture output, services and uptime. It works over SSH and installs nothing on the box.
 
 ## Boxes
 
@@ -39,7 +39,9 @@ If the box is not offered, choose **Add integration**, then **CoreELEC**, and en
 The player shows what Kodi plays: the title with its series, season and episode, or with its artist and album, and the position. It follows what you do in Kodi at once, not once a minute like the sensors. When Kodi was off, it can take a minute.
 
 - **Any add-on or skin** can start the film, as long as Kodi itself plays it. When an add-on gives Kodi no title, the player shows the name of the file.
-- **Theme music** in the menus of Pendulum, PM4K and Una does not count as playing.
+- **Theme music** in the menus of Pendulum, PM4K and Una does not count as playing, but stop and pause silence it.
+- **Controls:** play, pause, stop, next, previous, the position, and volume up and down. Whether next and previous change the chapter, the episode or the track depends on what plays. While the menus cover a film, they cannot change the chapter: previous then starts the film again.
+- **Volume** goes to the TV or sound system if Kodi controls it over HDMI (CEC), and otherwise to Kodi itself, which cannot change passthrough sound.
 - **Off** means that Kodi does not run, or that **Allow remote control from applications on this system** is off. Kodi has it on by default, in its settings under **Services > Control**.
 
 ## Sensors
@@ -70,14 +72,42 @@ A sensor appears once the box has given a value for it. A box that has never had
 
 | Button | What it does |
 | --- | --- |
+| Up, Down, Left, Right, OK, Back | Like the keys of a remote: they move through the menus, and during a film OK shows Kodi's controls. |
+| Home | Opens Kodi's home screen. A film goes on. |
 | Restart Kodi | Restarts only Kodi. Whatever is playing stops. |
 | Reboot | Restarts the whole box. |
 
+When a screensaver is on, the first key only ends it.
+
 There is no button that switches the box off, because the integration could not switch it on again.
+
+### A remote on your dashboard
+
+This card has the keys of a remote, with volume down and up, and the player below them. On your dashboard, choose **Edit dashboard**, **Add card** and **Manual**, and paste it. If the entity IDs of your box do not start with `coreelec`, replace that name in the card.
+
+```yaml
+type: vertical-stack
+cards:
+  - type: grid
+    columns: 3
+    square: false
+    cards:
+      - {type: button, entity: button.coreelec_back, show_name: false, tap_action: {action: toggle}}
+      - {type: button, entity: button.coreelec_up, show_name: false, tap_action: {action: toggle}}
+      - {type: button, entity: button.coreelec_home, show_name: false, tap_action: {action: toggle}}
+      - {type: button, entity: button.coreelec_left, show_name: false, tap_action: {action: toggle}}
+      - {type: button, entity: button.coreelec_ok, show_name: false, tap_action: {action: toggle}}
+      - {type: button, entity: button.coreelec_right, show_name: false, tap_action: {action: toggle}}
+      - {type: button, icon: mdi:volume-minus, tap_action: {action: perform-action, perform_action: media_player.volume_down, target: {entity_id: media_player.coreelec}}}
+      - {type: button, entity: button.coreelec_down, show_name: false, tap_action: {action: toggle}}
+      - {type: button, icon: mdi:volume-plus, tap_action: {action: perform-action, perform_action: media_player.volume_up, target: {entity_id: media_player.coreelec}}}
+  - type: media-control
+    entity: media_player.coreelec
+```
 
 ## Good to know
 
-- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with one fixed command and asks Kodi what it plays; neither changes anything. Only the buttons change something, each with a fixed command of its own.
+- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with one fixed command and asks Kodi what it plays; neither changes anything. Only the controls of the player and the buttons do, when you use them.
 - It works inside your home network. Home Assistant connects straight to the box, so nothing has to be reachable from the internet: do not forward the SSH port of the box on your router.
 - The connection is encrypted, and the saved password is only sent to a device with the SSH host key of the box.
 - Home Assistant stores the password as readable text in its own configuration, as it does for other integrations.

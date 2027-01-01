@@ -47,6 +47,33 @@ async def test_button_runs_its_command(
     assert box.commands == [command]
 
 
+@pytest.mark.parametrize(
+    ("button", "order"),
+    [
+        ("up", ("Input.ButtonEvent", {"button": "up", "keymap": "R1"})),
+        ("down", ("Input.ButtonEvent", {"button": "down", "keymap": "R1"})),
+        ("left", ("Input.ButtonEvent", {"button": "left", "keymap": "R1"})),
+        ("right", ("Input.ButtonEvent", {"button": "right", "keymap": "R1"})),
+        ("ok", ("Input.ButtonEvent", {"button": "select", "keymap": "R1"})),
+        ("back", ("Input.ButtonEvent", {"button": "back", "keymap": "R1"})),
+        ("home", ("Input.Home", {})),
+    ],
+)
+async def test_key_is_pressed_in_kodi(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    button: str,
+    order: tuple[str, dict[str, str]],
+) -> None:
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    await _press(hass, f"button.ugoos_am9_pro_{button}")
+
+    assert box.kodi.orders == [order]
+
+
 @pytest.mark.parametrize("cut_off", ["loses_connection", "kills_commands"])
 async def test_only_a_reboot_may_cut_off_its_own_command(
     hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, cut_off: str
@@ -72,6 +99,21 @@ async def test_user_sees_why_a_button_failed(
 
     assert str(error.value) == (
         "The box did not confirm this: The command ended with status 1"
+    )
+
+
+async def test_user_sees_that_a_key_did_not_reach_kodi(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.quit()
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    with pytest.raises(HomeAssistantError) as error:
+        await _press(hass, "button.ugoos_am9_pro_up")
+
+    assert str(error.value) == (
+        "The box did not confirm this: There is no connection to Kodi"
     )
 
 

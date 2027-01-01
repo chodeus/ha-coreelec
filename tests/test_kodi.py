@@ -53,7 +53,7 @@ async def kodi(client: CoreElecClient, session: KodiSession) -> KodiSession:
     ("what", "playback", "seconds"),
     [
         ("nothing", Playback(state=MediaPlayerState.IDLE), None),
-        ("theme", Playback(state=MediaPlayerState.IDLE), None),
+        ("theme", Playback(state=MediaPlayerState.IDLE, player=0), None),
         (
             "film",
             Playback(
@@ -109,6 +109,15 @@ async def kodi(client: CoreElecClient, session: KodiSession) -> KodiSession:
         ),
         (
             "picture",
+            Playback(
+                state=MediaPlayerState.PAUSED,
+                player=2,
+                content_type=MediaType.IMAGE,
+            ),
+            None,
+        ),
+        (
+            "slideshow",
             Playback(
                 state=MediaPlayerState.PLAYING,
                 player=2,

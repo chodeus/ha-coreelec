@@ -24,6 +24,8 @@ ALBUM: Final = "MusicPlayer.Album"
 THEME_MUSIC: Final = "Window(10000).Property(script.plex.theme_playing)"
 TEXTS: Final = (*TITLES.values(), SERIES, SEASON, EPISODE, ARTIST, ALBUM, THEME_MUSIC)
 IS_FILM: Final = "VideoPlayer.Content(movies)"
+# Kodi calls one open picture playing too, but only a slideshow goes on.
+IS_SLIDESHOW: Final = "Slideshow.IsActive"
 PROGRESS: Final = ("speed", "time", "totaltime", "canseek")
 
 # Kodi's clock and ours may differ by this many seconds without a jump.
@@ -85,19 +87,18 @@ async def _async_get_playback(ask: Callable[..., Awaitable[Any]]) -> Playback:
     # Not Player.GetItem: it has no title for what an add-on plays a second time.
     label = await ask("XBMC.GetInfoLabels", labels=TEXTS)
     if kind == "audio" and label[THEME_MUSIC]:
-        return Playback(state=MediaPlayerState.IDLE)
-    content = await ask("XBMC.GetInfoBooleans", booleans=[IS_FILM])
+        return Playback(state=MediaPlayerState.IDLE, player=players[kind])
+    fact = await ask("XBMC.GetInfoBooleans", booleans=[IS_FILM, IS_SLIDESHOW])
     progress = await ask(
         "Player.GetProperties", playerid=players[kind], properties=PROGRESS
     )
     duration = _seconds(progress["totaltime"])
     now = Position(_seconds(progress["time"]), dt_util.utcnow())
+    goes_on = progress["speed"] and (kind != "picture" or fact[IS_SLIDESHOW])
     return Playback(
-        state=MediaPlayerState.PLAYING
-        if progress["speed"]
-        else MediaPlayerState.PAUSED,
+        state=MediaPlayerState.PLAYING if goes_on else MediaPlayerState.PAUSED,
         player=players[kind],
-        content_type=_content_type(kind, bool(label[SERIES]), content[IS_FILM]),
+        content_type=_content_type(kind, bool(label[SERIES]), fact[IS_FILM]),
         title=label.get(TITLES.get(kind)) or None,
         series=label[SERIES] or None,
         season=label[SEASON] or None,

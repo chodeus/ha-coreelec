@@ -1,18 +1,36 @@
-"""The player: what Kodi plays."""
+"""The player: what Kodi plays, and the controls for it."""
 
-from typing import override
+from typing import Any, Final, override
 
 from homeassistant.components.media_player import (
     MediaPlayerEntity,
     MediaPlayerEntityDescription,
 )
+from homeassistant.components.media_player.const import (
+    MediaPlayerEntityFeature,
+    MediaPlayerState,
+    MediaType,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import CoreElecConfigEntry, CoreElecCoordinator
-from .entity import CoreElecEntity
+from .entity import CoreElecEntity, action_errors
 
+# Kodi takes requests one by one anyway.
 PARALLEL_UPDATES = 0
+
+# A bedtime automation may pause or stop a box that plays nothing.
+ALWAYS: Final = (
+    MediaPlayerEntityFeature.PAUSE
+    | MediaPlayerEntityFeature.STOP
+    | MediaPlayerEntityFeature.VOLUME_STEP
+)
+WHILE_PLAYING: Final = (
+    MediaPlayerEntityFeature.PLAY
+    | MediaPlayerEntityFeature.NEXT_TRACK
+    | MediaPlayerEntityFeature.PREVIOUS_TRACK
+)
 
 
 async def async_setup_entry(
@@ -28,6 +46,7 @@ class CoreElecPlayer(CoreElecEntity, MediaPlayerEntity):
     """What Kodi on the box plays."""
 
     _attr_name = None
+    _attr_supported_features = ALWAYS
 
     def __init__(self, coordinator: CoreElecCoordinator) -> None:
         """Belong to this box."""
@@ -57,6 +76,11 @@ class CoreElecPlayer(CoreElecEntity, MediaPlayerEntity):
         if (playback := self._kodi.playback) is None:
             return
         self._attr_state = playback.state
+        self._attr_supported_features = ALWAYS
+        if playback.state in {MediaPlayerState.PLAYING, MediaPlayerState.PAUSED}:
+            self._attr_supported_features |= WHILE_PLAYING
+        if playback.can_seek:
+            self._attr_supported_features |= MediaPlayerEntityFeature.SEEK
         self._attr_media_content_type = playback.content_type
         self._attr_media_title = playback.title
         self._attr_media_series_title = playback.series
@@ -68,3 +92,60 @@ class CoreElecPlayer(CoreElecEntity, MediaPlayerEntity):
         position = playback.position
         self._attr_media_position = position.seconds if position else None
         self._attr_media_position_updated_at = position.at if position else None
+
+    @override
+    async def async_media_play(self) -> None:
+        """Go on after a pause, or start a slideshow at the picture that is open."""
+        is_still = self.state is MediaPlayerState.PAUSED
+        is_picture = self.media_content_type is MediaType.IMAGE
+        play = "toggle" if is_still and is_picture else True
+        await self._async_ask_player("Player.PlayPause", play=play)
+
+    @override
+    async def async_media_pause(self) -> None:
+        """Pause."""
+        # With one picture open, this would start a slideshow.
+        if self.state is not MediaPlayerState.PAUSED:
+            await self._async_ask_player("Player.PlayPause", play=False)
+
+    @override
+    async def async_media_stop(self) -> None:
+        """Stop."""
+        await self._async_ask_player("Player.Stop")
+
+    @override
+    async def async_media_next_track(self) -> None:
+        """Go to the next chapter, episode or track."""
+        await self._async_ask_player("Player.GoTo", to="next")
+
+    @override
+    async def async_media_previous_track(self) -> None:
+        """Go to the previous chapter, episode or track."""
+        await self._async_ask_player("Player.GoTo", to="previous")
+
+    @override
+    async def async_media_seek(self, position: float) -> None:
+        """Go to a position, in seconds."""
+        minutes, seconds = divmod(int(position), 60)
+        hours, minutes = divmod(minutes, 60)
+        time = {"hours": hours, "minutes": minutes, "seconds": seconds}
+        await self._async_ask_player("Player.Seek", value={"time": time})
+
+    @override
+    async def async_volume_up(self) -> None:
+        """Turn the volume up by one step."""
+        await self._async_ask("Application.SetVolume", volume="increment")
+
+    @override
+    async def async_volume_down(self) -> None:
+        """Turn the volume down by one step."""
+        await self._async_ask("Application.SetVolume", volume="decrement")
+
+    async def _async_ask_player(self, method: str, **params: Any) -> None:
+        playback = self._kodi.playback
+        if playback is not None and playback.player is not None:
+            await self._async_ask(method, playerid=playback.player, **params)
+
+    async def _async_ask(self, method: str, **params: Any) -> None:
+        with action_errors():
+            await self._kodi.async_request(method, **params)
