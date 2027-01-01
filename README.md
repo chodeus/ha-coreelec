@@ -84,9 +84,11 @@ Home Assistant looks at the GitHub pages below when it starts, twice a day after
 
 **System update** is for CoreELEC itself. A build names the GitHub page that it was made from, so this works for an official and for a custom build. The notice appears once that page has a release for your type of box. The **System version** sensor shows what is installed.
 
-**Add-ons from a zip file**, such as a Plex player: Home Assistant looks for their GitHub page itself. It tries the page that the add-on names, then projects that have the ID of the add-on as their name, and then copies (forks) of the first page. A page counts only if it has a release with the version on your box. With many such add-ons, the first search can take a few hours.
+**Add-ons from a zip file**, such as a Plex player: Home Assistant looks for their GitHub page itself. It tries the page that the add-on names, then the copies (forks) of that page and the projects that have the ID of the add-on as their name. A page counts only if it has a release with the version on your box. With a newer version that is on no page, such as a test build, the notices go on with the page that was found before. With many such add-ons, the first search can take a few hours.
 
-When it has found the page, the add-on gets its own entity on the page of the box, such as **Example Player update**. If yours has none, enter its page once:
+When it has found the page, the add-on gets its own entity on the page of the box, such as **Example Player update**. Look whose page it is before you install a file from it: anyone can give a project the ID of an add-on as its name.
+
+If an add-on gets no entity, enter its page once:
 
 1. Go to **Settings > Devices & services > CoreELEC** and choose **Add Kodi add-on**.
 2. Paste the address of the page that the zip file came from, such as `https://github.com/owner/project`.

@@ -22,6 +22,7 @@ from .const import CONF_HOST_KEY, DOMAIN, LOGGER, SOON, UPDATE_INTERVAL
 from .kodi import KodiError, KodiSession
 from .playback import Playback, async_get_playback
 from .probe import COMMAND, Reading, parse
+from .releases import ReleaseCoordinator
 
 # Kodi needs some time to start. After this many quick looks, once a minute is enough.
 QUICK_LOOKS: Final = 12
@@ -47,6 +48,8 @@ class CoreElecCoordinator(DataUpdateCoordinator[Reading]):
         )
         self.client = client
         self.kodi = Kodi(self)
+        # What is known about each project on GitHub, see update.py.
+        self.releases: dict[str, ReleaseCoordinator] = {}
         self._cancel_extra_reading: CALLBACK_TYPE = lambda: None
 
     @callback

@@ -155,6 +155,7 @@ def _follow_project(
 ) -> ReleaseCoordinator:
     """Ask for the releases of a project, now and twice a day."""
     releases = ReleaseCoordinator(hass, entry, project)
+    entry.runtime_data.releases[project] = releases
     # Not awaited: the box works without GitHub.
     entry.async_create_background_task(hass, releases.async_refresh(), releases.name)
     return releases

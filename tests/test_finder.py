@@ -106,16 +106,18 @@ def _crashes(caplog: pytest.LogCaptureFixture) -> list[str]:
     ]
 
 
+@pytest.mark.parametrize("generation", ["", "+matrix.1"])
 async def test_page_that_the_add_on_names(
-    hass: HomeAssistant, entry: MockConfigEntry, github: FakeGitHub
+    hass: HomeAssistant, entry: MockConfigEntry, github: FakeGitHub, generation: str
 ) -> None:
-    github.projects[PROJECT] = _releases("2.1.21", "2.1.20")
+    newest = f"2.1.21{generation}"
+    github.projects[PROJECT] = _releases(newest, f"2.1.20{generation}")
 
     notice = await _load(hass, entry)
 
     assert notice.state == STATE_ON
     assert notice.attributes["installed_version"] == "2.1.20"
-    assert notice.attributes["latest_version"] == "2.1.21"
+    assert notice.attributes["latest_version"] == newest
     assert notice.attributes["title"] == "Example Player"
     entities = er.async_get(hass)
     assert entities.async_get(PLAYER).device_id == entities.async_get(KODI).device_id
@@ -178,6 +180,7 @@ async def test_copy_of_the_page_that_the_add_on_names(
             NAMESAKE: _releases("2.1.21", "2.1.20"),
             "other/script.example": _releases("2.1.22", "2.1.20"),
         },
+        {NAMESAKE: _releases("2.1.22", "2.1.20"), COPY: _releases("2.1.21", "2.1.20")},
     ],
 )
 async def test_no_page_is_certain(
@@ -224,6 +227,8 @@ async def test_page_is_kept(
     github.copies[PROJECT] = [copy(COPY)]
     await _load(hass, entry)
     github.asked.clear()
+    # The box tells its add-ons before this answer is there.
+    github.takes = 0.2
 
     if way == "restart":
         await hass.config_entries.async_reload(entry.entry_id)
@@ -288,17 +293,80 @@ async def test_other_variant_of_an_add_on(
     assert _notices(hass) == {PLAYER}
 
 
-async def test_test_build_that_is_on_no_page(
+async def test_variants_that_count_alike(
     hass: HomeAssistant,
     entry: MockConfigEntry,
     box: FakeBox,
     github: FakeGitHub,
     freezer: FrozenDateTimeFactory,
 ) -> None:
+    box.kodi.add_ons["script.example"] = ("Example Player", "2.1.20-own")
+    github.projects = {
+        PROJECT: _releases("2.1.21", "2.1.20"),
+        COPY: _releases("2.1.22-own", "2.1.21-own", "2.1.20-own"),
+    }
+    github.copies[PROJECT] = [copy(COPY)]
+    notice = await _load(hass, entry)
+    assert notice.attributes["latest_version"] == "2.1.22-own"
+
+    box.kodi.add_ons["script.example"] = ("Example Player", "2.1.21")
+    notice = await _wait(hass, freezer)
+
+    assert notice.state == STATE_OFF
+    assert notice.attributes["latest_version"] == "2.1.21"
+
+
+async def test_older_variant_that_is_on_no_page(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    github: FakeGitHub,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The newer versions of the page are those of another variant."""
+    github.projects[PROJECT] = _releases("2.1.21", "2.1.20")
+    await _load(hass, entry)
+
+    box.kodi.add_ons["script.example"] = ("Example Player", "1.17.13")
+    await _wait(hass, freezer)
+    assert _notices(hass) == set()
+
+    box.kodi.add_ons["script.example"] = ("Example Player", "2.1.20")
+    notice = await _wait(hass, freezer)
+    assert notice.attributes["latest_version"] == "2.1.21"
+
+
+async def test_page_that_is_gone(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    github: FakeGitHub,
+    freezer: FrozenDateTimeFactory,
+) -> None:
     github.projects[PROJECT] = _releases("2.1.20")
     await _load(hass, entry)
 
-    box.kodi.add_ons["script.example"] = ("Example Player", "2.2.0~beta1+test.3")
+    del github.projects[PROJECT]
+    github.projects[NAMESAKE] = _releases("2.1.21", "2.1.20")
+    await _wait(hass, freezer, NEXT_DAY)
+    notice = await _wait(hass, freezer, NEXT_DAY)
+
+    assert notice.state == STATE_ON
+    assert notice.attributes["latest_version"] == "2.1.21"
+
+
+@pytest.mark.parametrize("build", ["2.2.0~beta1+test.3", "2.1.20+test.3"])
+async def test_test_build_that_is_on_no_page(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    github: FakeGitHub,
+    freezer: FrozenDateTimeFactory,
+    build: str,
+) -> None:
+    github.projects[PROJECT] = _releases("2.1.20")
+    await _load(hass, entry)
+
+    box.kodi.add_ons["script.example"] = ("Example Player", build)
     notice = await _wait(hass, freezer)
     assert notice.state == STATE_OFF
 

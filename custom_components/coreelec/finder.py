@@ -21,6 +21,7 @@ from .releases import (
     async_get_releases,
     github_project,
     has_version,
+    is_lower,
 )
 
 # Runs as root on the box: it stays one constant that only reads. Kodi keeps no origin
@@ -124,7 +125,7 @@ class PageFinder:
         # The one that failed last comes last, so that it cannot hold up the others.
         for add_on_id in sorted(from_zip, key=lambda one: self._failed_at.get(one, 0)):
             page, add_on = pages.get(add_on_id), installed[add_on_id]
-            if page and not _is_due(page, add_on.version):
+            if page and not self._is_due(page, add_on.version):
                 continue
             old = page["project"] if page else None
             try:
@@ -134,6 +135,9 @@ class PageFinder:
             except (ClientError, TimeoutError) as err:
                 self._failed_at[add_on_id] = dt_util.utcnow().timestamp()
                 raise _LaterError(f"{add_on_id}: {err!r}") from err
+            if page and is_lower(add_on.version, page["version"]):
+                # Another variant, or so old that no page has it any more.
+                old = None
             pages[add_on_id] = Page(
                 name=add_on.name,
                 version=add_on.version,
@@ -142,6 +146,16 @@ class PageFinder:
                 in_vain_at=None if new else dt_util.utcnow().timestamp(),
             )
             self._async_save(pages)
+
+    def _is_due(self, page: Page, version: str) -> bool:
+        """Tell if an add-on must be looked for again."""
+        if page["version"] != version:
+            return True
+        if (at := page["in_vain_at"]) is None:
+            # A project that was found can be gone since.
+            followed = self._box.releases.get(page["project"] or "")
+            return followed is not None and followed.data == []
+        return dt_util.utcnow().timestamp() - at >= INTERVAL.total_seconds()
 
     @callback
     def _async_save(self, pages: Mapping[str, Page]) -> None:
@@ -175,24 +189,23 @@ class _Search:
             return has_version(file, releases, version, exactly=exactly)
 
         originals = list(dict.fromkeys(filter(None, named)))
-        for project in originals:
-            if await _async_has(project, exactly=False):
-                return project
-        # The add-on does not name these, so the version must be the same, and only one
+        for exactly in (True, False):
+            for project in originals:
+                if await _async_has(project, exactly=exactly):
+                    return project
+        # Anyone can publish one of these, so the version must be the same, and only one
         # may have it.
         namesakes = await self._async_ask(async_get_namesakes, add_on_id)
-        found = [one for one in namesakes[:MOST] if await _async_has(one, exactly=True)]
-        if not found:
-            copies = [
-                copy
-                for project in originals
-                for copy in await self._async_ask(async_get_copies, project)
-            ]
-            found = [
-                one
-                for one in list(dict.fromkeys(copies))[:MOST]
-                if await _async_has(one, exactly=True)
-            ]
+        copies = [
+            copy
+            for project in originals
+            for copy in await self._async_ask(async_get_copies, project)
+        ]
+        found = [
+            one
+            for one in dict.fromkeys(namesakes[:MOST] + copies[:MOST])
+            if await _async_has(one, exactly=True)
+        ]
         return found[0] if len(found) == 1 else None
 
     async def _async_ask[T](
@@ -222,12 +235,3 @@ def _parse(output: str) -> dict[str, list[str]]:
         if project := github_project(text.partition(">")[2].strip()):
             named.setdefault(path.split("/")[-2], []).append(project)
     return {add_on_id: named.get(add_on_id, []) for add_on_id in from_zip}
-
-
-def _is_due(page: Page, version: str) -> bool:
-    """Tell if an add-on must be looked for again."""
-    if page["version"] != version:
-        return True
-    now = dt_util.utcnow().timestamp()
-    at = page["in_vain_at"]
-    return at is not None and now - at >= INTERVAL.total_seconds()

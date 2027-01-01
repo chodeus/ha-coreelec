@@ -125,6 +125,11 @@ def has_version(
     return False
 
 
+def is_lower(version: str, than: str) -> bool:
+    """Tell if a version has a lower number, or the same one but is less finished."""
+    return _rank(version) < _rank(than)
+
+
 def find_update(
     releases: list[Release], version: str, built_at: datetime | None
 ) -> Release | None:
