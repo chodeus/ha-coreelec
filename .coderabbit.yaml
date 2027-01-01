@@ -40,9 +40,11 @@ reviews:
           Nothing else about the box goes into a request.
         - A page that was not entered by the user counts only if it has the version on
           the box: another variant of an add-on can have the same ID. A page that the
-          add-on does not name must be the only one that has it, or the page from
-          before. Only a newer version that is on no page, such as a test build, keeps
-          the page from before without having it.
+          add-on does not name must be the only one of those asked that has it, or the
+          page from before. Popular projects have dozens of copies, so only the best
+          known ones are asked. Only a newer version that is on no page, such as a test
+          build, keeps the page from before without having it. A page that had the
+          version stays when it deletes that release later.
         - An entity in a subentry never has the device_info of the box: Home Assistant
           then moves the box there and deletes its other entities. See AddOnUpdate.
         - Every failure in the config flow ends in a message that tells the user what

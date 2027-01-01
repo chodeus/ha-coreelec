@@ -345,6 +345,29 @@ async def test_older_version_of_a_copy(
     assert notice.attributes["latest_version"] == "2.1.21"
 
 
+async def test_newer_version_that_two_copies_have(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    github: FakeGitHub,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """It is not from the page from before, and nobody knows from which copy."""
+    github.projects = {
+        PROJECT: _releases("2.1.21", "2.1.20"),
+        COPY: _releases("2.2.1", "2.2.0"),
+        "other/Player": _releases("2.2.0"),
+    }
+    github.copies[PROJECT] = [copy(COPY), copy("other/Player")]
+    notice = await _load(hass, entry)
+    assert notice.attributes["latest_version"] == "2.1.21"
+
+    box.kodi.add_ons["script.example"] = ("Example Player", "2.2.0")
+    await _wait(hass, freezer)
+
+    assert _notices(hass) == set()
+
+
 async def test_older_variant_that_is_on_no_page(
     hass: HomeAssistant,
     entry: MockConfigEntry,
@@ -508,6 +531,7 @@ async def test_box_is_asked_only_when_its_add_ons_change(
     hass: HomeAssistant,
     entry: MockConfigEntry,
     box: FakeBox,
+    github: FakeGitHub,
     freezer: FrozenDateTimeFactory,
 ) -> None:
     await _load(hass, entry)
@@ -515,9 +539,16 @@ async def test_box_is_asked_only_when_its_add_ons_change(
         await _wait(hass, freezer)
     assert box.commands.count(finder.COMMAND) == 1
 
+    github.projects["example/skin.example"] = _releases(
+        "1.0.1", "1.0.0", add_on_id="skin.example"
+    )
     box.kodi.add_ons["skin.example"] = ("Example Skin", "1.0.0")
+    box.origins += "skin.example\n"
     await _wait(hass, freezer)
     assert box.commands.count(finder.COMMAND) == 2
+    notice = hass.states.get(SKIN)
+    assert notice.attributes["installed_version"] == "1.0.0"
+    assert notice.attributes["latest_version"] == "1.0.1"
 
 
 async def test_github_that_gives_no_answer(
@@ -642,6 +673,31 @@ async def test_page_with_two_add_ons_is_asked_once(
     await hass.async_block_till_done(wait_background_tasks=True)
     assert hass.states.get(SKIN).state == STATE_ON
     assert github.asked.count(PROJECT) == 1
+
+
+async def test_page_that_the_user_entered_has_another_add_on(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    github: FakeGitHub,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    github.projects["example/skin.example"] = [
+        *_releases("2.1.21", "2.1.20"),
+        *_releases("1.0.1", "1.0.0", add_on_id="skin.example"),
+    ]
+    await _load(hass, entry)
+    await _enter(hass, entry, "example/skin.example")
+    await _wait(hass, freezer)
+    github.asked.clear()
+
+    box.kodi.add_ons["skin.example"] = ("Example Skin", "1.0.0")
+    box.origins += "skin.example\n"
+    await _wait(hass, freezer)
+
+    assert _notices(hass) == {PLAYER, SKIN}
+    # Only to find it: its releases are followed already.
+    assert github.asked.count("example/skin.example") == 1
 
 
 async def test_refused_password_is_not_tried_again(

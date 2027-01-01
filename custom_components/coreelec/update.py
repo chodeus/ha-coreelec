@@ -104,7 +104,6 @@ def _follow_add_ons(
     box = entry.runtime_data
     entered: set[str] = set()
     found: dict[str, FoundPage] = {}
-    asked: dict[str, ReleaseCoordinator] = {}
 
     @callback
     def _follow(*_: object) -> None:
@@ -127,10 +126,9 @@ def _follow_add_ons(
             if add_on_id in found:
                 continue
             found[add_on_id] = page
-            if page.project not in asked:
-                asked[page.project] = _follow_project(hass, entry, page.project)
+            releases = _follow_project(hass, entry, page.project)
             add_on = _add_on(f"{FOUND}{add_on_id}", add_on_id, page.name)
-            async_add_entities([ReleaseUpdate(box, asked[page.project], add_on)])
+            async_add_entities([ReleaseUpdate(box, releases, add_on)])
 
     entry.async_on_unload(
         async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _follow)
@@ -153,12 +151,15 @@ def _remove_old_add_ons(hass: HomeAssistant, entry: CoreElecConfigEntry) -> None
 def _follow_project(
     hass: HomeAssistant, entry: CoreElecConfigEntry, project: str
 ) -> ReleaseCoordinator:
-    """Ask for the releases of a project, now and twice a day."""
-    releases = ReleaseCoordinator(hass, entry, project)
-    entry.runtime_data.releases[project] = releases
-    # Not awaited: the box works without GitHub.
-    entry.async_create_background_task(hass, releases.async_refresh(), releases.name)
-    return releases
+    """Ask for the releases of a project now and twice a day, once for all add-ons."""
+    followed = entry.runtime_data.releases
+    if project not in followed:
+        releases = followed[project] = ReleaseCoordinator(hass, entry, project)
+        # Not awaited: the box works without GitHub.
+        entry.async_create_background_task(
+            hass, releases.async_refresh(), releases.name
+        )
+    return followed[project]
 
 
 def _system(build: Build) -> ReleaseDescription:

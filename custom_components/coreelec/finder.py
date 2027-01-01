@@ -142,12 +142,13 @@ class PageFinder:
             page, add_on = pages.get(add_on_id), installed[add_on_id]
             old = page["project"] if page else None
             try:
-                new = await search.async_find(
+                found = await search.async_find(
                     add_on_id, add_on.version, named[add_on_id], old
                 )
             except (ClientError, TimeoutError) as err:
                 raise _LaterError(f"{add_on_id}: {err!r}") from err
-            if page and is_lower(add_on.version, page["version"]):
+            new = found[0] if len(found) == 1 else None
+            if found or (page and is_lower(add_on.version, page["version"])):
                 # Another variant, or so old that no page has it any more.
                 old = None
             pages[add_on_id] = Page(
@@ -195,8 +196,8 @@ class _Search:
 
     async def async_find(
         self, add_on_id: str, version: str, named: list[str], old: str | None
-    ) -> str | None:
-        """Return the project that has this version of an add-on."""
+    ) -> list[str]:
+        """Return the projects that this version of an add-on can come from."""
         file = zip_of(add_on_id)
 
         async def _async_has(project: str, *, exactly: bool) -> bool:
@@ -207,21 +208,20 @@ class _Search:
         for projects, exactly in ((known, True), (named, False)):
             for project in projects:
                 if await _async_has(project, exactly=exactly):
-                    return project
-        # Anyone can publish one of these, so the version must be the same, and only one
-        # may have it.
+                    return [project]
+        # Anyone can publish one of these, so the version must be the same. If more than
+        # one of those asked has it, none of them is certain.
         namesakes = await self._async_ask(async_get_namesakes, add_on_id)
         copies = [
             copy
             for project in known
             for copy in await self._async_ask(async_get_copies, project)
         ]
-        found = [
+        return [
             one
             for one in dict.fromkeys(namesakes[:MOST] + copies[:MOST])
             if await _async_has(one, exactly=True)
         ]
-        return found[0] if len(found) == 1 else None
 
     async def _async_ask[T](
         self, question: Callable[[HomeAssistant, str], Awaitable[list[T]]], about: str
