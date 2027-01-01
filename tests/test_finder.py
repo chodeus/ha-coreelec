@@ -192,7 +192,8 @@ async def test_no_page_is_certain(
     github.projects = projects
     github.copies[PROJECT] = [copy(COPY), copy("other/Player")]
 
-    assert await _load(hass, entry) is None
+    notice = await _load(hass, entry)
+    assert notice is None
     assert _notices(hass) == set()
 
 
@@ -202,7 +203,8 @@ async def test_version_that_a_page_gets_later(
     github: FakeGitHub,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    assert await _load(hass, entry) is None
+    notice = await _load(hass, entry)
+    assert notice is None
     github.projects[PROJECT] = _releases("2.1.21", "2.1.20")
 
     # A restart alone asks nothing: GitHub limits how often it answers.
@@ -488,7 +490,8 @@ async def test_box_that_cannot_tell_where_add_ons_came_from(
 ) -> None:
     github.projects[PROJECT] = _releases("2.1.21", "2.1.20")
     box.origins, box.origins_status = "", 1
-    assert await _load(hass, entry) is None
+    notice = await _load(hass, entry)
+    assert notice is None
 
     box.origins, box.origins_status = ORIGINS, 0
     notice = await _wait(hass, freezer, LATER)
