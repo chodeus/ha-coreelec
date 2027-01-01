@@ -355,7 +355,7 @@ class AddOnFlow(ConfigSubentryFlow):
 
 
 async def _async_get_add_ons(entry: CoreElecConfigEntry) -> AddOns | None:
-    """Return the add-ons on a box, or None if they were never read."""
+    """Return the add-ons on a box, or None if they are not known now."""
     if entry.state is not ConfigEntryState.LOADED:
         return None
     kodi = entry.runtime_data.kodi
@@ -365,7 +365,7 @@ async def _async_get_add_ons(entry: CoreElecConfigEntry) -> AddOns | None:
 
 
 def _with_zip_file(add_ons: AddOns, releases: list[Release]) -> dict[str, str]:
-    """Return the names of the add-ons whose files these releases have, by ID."""
+    """Return the names of the add-ons with a file and a version in these, by ID."""
     return {
         add_on_id: add_on.name
         for add_on_id, add_on in add_ons.installed.items()
