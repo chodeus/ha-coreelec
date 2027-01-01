@@ -103,9 +103,9 @@ cards:
       - {type: button, entity: button.coreelec_left, show_name: false, tap_action: {action: toggle}}
       - {type: button, entity: button.coreelec_ok, show_name: false, tap_action: {action: toggle}}
       - {type: button, entity: button.coreelec_right, show_name: false, tap_action: {action: toggle}}
-      - {type: button, icon: mdi:volume-minus, tap_action: {action: perform-action, perform_action: media_player.volume_down, target: {entity_id: media_player.coreelec}}}
+      - {type: button, icon: mdi:volume-minus, show_name: false, tap_action: {action: perform-action, perform_action: media_player.volume_down, target: {entity_id: media_player.coreelec}}}
       - {type: button, entity: button.coreelec_down, show_name: false, tap_action: {action: toggle}}
-      - {type: button, icon: mdi:volume-plus, tap_action: {action: perform-action, perform_action: media_player.volume_up, target: {entity_id: media_player.coreelec}}}
+      - {type: button, icon: mdi:volume-plus, show_name: false, tap_action: {action: perform-action, perform_action: media_player.volume_up, target: {entity_id: media_player.coreelec}}}
   - type: media-control
     entity: media_player.coreelec
 ```
