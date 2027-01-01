@@ -1,5 +1,6 @@
 """The field for text, as the user types into it."""
 
+import asyncio
 from typing import Any
 
 import pytest
@@ -18,6 +19,7 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.setup import async_setup_component
 
 from .fake_box import FakeBox
 
@@ -86,6 +88,35 @@ async def test_text_that_cannot_reach_kodi(
     assert str(error.value) == (
         "The box did not confirm this: There is no connection to Kodi"
     )
+    assert hass.states.get(KEYBOARD).state == ""
+
+
+async def test_script_that_is_stopped_while_it_types(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    types = {
+        "action": "text.set_value",
+        "target": {"entity_id": KEYBOARD},
+        "data": {"value": "Dune"},
+    }
+    ready = await async_setup_component(
+        hass, "script", {"script": {"search": {"sequence": [types]}}}
+    )
+    assert ready
+    has_begun = asyncio.Event()
+    async_track_state_change_event(
+        hass, KEYBOARD, callback(lambda _event: has_begun.set())
+    )
+
+    script = {ATTR_ENTITY_ID: "script.search"}
+    await hass.services.async_call("script", "turn_on", script)
+    await has_begun.wait()
+    await hass.services.async_call("script", "turn_off", script, blocking=True)
+    await hass.async_block_till_done()
+
+    assert box.kodi.orders == []
     assert hass.states.get(KEYBOARD).state == ""
 
 

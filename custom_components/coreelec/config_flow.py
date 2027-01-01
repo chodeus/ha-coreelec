@@ -317,7 +317,7 @@ class CoreElecOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Ask for the choices, and start the box again with them."""
+        """Ask for the choices; a change reloads the entry of the box."""
         if user_input is not None:
             return self.async_create_entry(data=user_input)
         schema = self.add_suggested_values_to_schema(

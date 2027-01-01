@@ -176,7 +176,7 @@ async def test_add_on_whose_page_is_not_looked_for_yet(
     ]
 
 
-async def test_add_on_is_in_the_file_once(
+async def test_page_that_is_entered_after_a_search_without_result(
     hass: HomeAssistant,
     hass_client: ClientSessionGenerator,
     entry: MockConfigEntry,
@@ -184,7 +184,7 @@ async def test_add_on_is_in_the_file_once(
     github: FakeGitHub,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """The user enters its page after a search that found none."""
+    """The add-on is then in the file with this page, and not without one too."""
     box.kodi.add_ons["skin.example"] = ("Example Skin", "1.0.0")
     box.origins = "skin.example\n"
     github.projects["example/Skin"] = [

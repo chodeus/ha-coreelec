@@ -43,8 +43,8 @@ class CoreElecKeyboard(CoreElecEntity, TextEntity):
         # A web page clears its field only when it sees the state change. Until then it
         # does not send the same text again.
         self._show("…")
-        await sleep(MOMENT)
         try:
+            await sleep(MOMENT)
             with action_errors():
                 await self.coordinator.kodi.async_request(
                     "Input.SendText", text=value, done=True
