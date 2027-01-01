@@ -95,11 +95,17 @@ class SystemUpdate(CoreElecEntity, UpdateEntity):
     def _update(self) -> Release | None:
         return find_update(self.releases, self.installed_version, self._built_at)
 
+    @override
+    async def async_update(self) -> None:
+        """Ask GitHub too when the user checks for updates."""
+        await super().async_update()
+        await self._project.async_request_refresh()
+
     @property
     @override
     def available(self) -> bool:
-        """Stay, because a box that is off still needs the update."""
-        return True
+        """Stay while the box is off, because it still needs the update."""
+        return bool(self.releases)
 
     @property
     @override

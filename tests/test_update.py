@@ -13,18 +13,21 @@ from pytest_homeassistant_custom_component.common import (
 )
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
+from custom_components import coreelec
 from custom_components.coreelec import releases as releases_module
 from homeassistant.const import (
     STATE_OFF,
     STATE_ON,
     STATE_UNAVAILABLE,
     EntityCategory,
+    Platform,
 )
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
-from .fake_box import OUTPUT, FakeBox, with_line
+from .fake_box import OUTPUT, FakeBox, with_line, without
 from .fake_github import COREELEC, FakeGitHub, release
 
 SYSTEM = "update.ugoos_am9_pro_system_update"
@@ -47,6 +50,9 @@ BUILDS = [
         ("20261225103141", "2026-12-25T16:13:08Z"),
     )
 ]
+SAME_DAY = release(
+    "22.0-Piers-example_20261231121500", "2026-12-31T15:00:00Z", prerelease=True
+)
 
 
 def _runs(
@@ -147,6 +153,7 @@ async def test_newer_system(
         ),
         ([LATE_OMEGA, PIERS], "22.0-Piers", "2027-02-01T10:00Z", ARM64, None),
         ([LATE_OMEGA, PIERS], "21.3-Omega", "2025-11-04T19:30Z", ARM64, "21.4-Omega"),
+        ([LATE_OMEGA, PIERS], "21.4-Omega", "2027-03-01T10:00Z", ARM64, "22.0-Piers"),
         ([FIX], "22.0.1", "2027-04-01T12:00Z", ARM64, "22.0.1-fix"),
         (
             BUILDS,
@@ -159,6 +166,13 @@ async def test_newer_system(
             BUILDS,
             "22.0-Piers-example_20261231102731",
             "2026-12-31T16:30Z",
+            ARM64,
+            None,
+        ),
+        (
+            [*BUILDS, SAME_DAY],
+            "22.0-Piers-example_20261231102731",
+            "2026-12-31T12:30Z",
             ARM64,
             None,
         ),
@@ -206,6 +220,45 @@ async def test_release_that_comes_later(
     assert _problems(caplog) == []
 
 
+async def test_user_who_checks_for_updates(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    github: FakeGitHub,
+) -> None:
+    assert await async_setup_component(hass, "homeassistant", {})
+    github.projects[CUSTOM] = [RC2]
+    box.output = _runs("22.0-Piers_rc2", "2026-11-10T15:10Z", project=CUSTOM)
+    assert (await _add(hass, entry)).state == STATE_OFF
+    github.projects[CUSTOM] = [PIERS, RC2]
+
+    # What the button "Check for updates" of Home Assistant does.
+    await hass.services.async_call(
+        "homeassistant", "update_entity", {"entity_id": SYSTEM}, blocking=True
+    )
+
+    assert hass.states.get(SYSTEM).state == STATE_ON
+
+
+async def test_page_that_is_gone(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    github: FakeGitHub,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    github.projects[CUSTOM] = [RC2]
+    box.output = _runs("22.0-Piers_rc2", "2026-11-10T15:10Z", project=CUSTOM)
+    assert (await _add(hass, entry)).state == STATE_OFF
+
+    del github.projects[CUSTOM]
+    notice = await _wait(hass, freezer, timedelta(hours=13))
+
+    assert notice.state == STATE_UNAVAILABLE
+    assert _problems(caplog) == []
+
+
 async def test_github_that_cannot_be_reached(
     hass: HomeAssistant,
     entry: MockConfigEntry,
@@ -227,7 +280,9 @@ async def test_github_that_cannot_be_reached(
     assert notice.state == STATE_ON
 
     github.status = HTTPStatus.BAD_GATEWAY
+    asked = len(github.asked)
     notice = await _wait(hass, freezer, timedelta(hours=13))
+    assert len(github.asked) == asked + 1
     assert notice.state == STATE_ON
     assert notice.attributes["latest_version"] == "22.0-Piers_rc2"
 
@@ -297,6 +352,41 @@ async def test_update_that_was_installed(
     assert notice.state == STATE_ON
     assert notice.attributes["latest_version"].endswith("_20261231102731")
     assert github.asked == [OFFICIAL, OFFICIAL, CUSTOM]
+
+
+@pytest.mark.parametrize(
+    "platforms",
+    [[Platform.SENSOR, Platform.UPDATE], [Platform.UPDATE, Platform.SENSOR]],
+    ids=["sensors are ready first", "updates are ready first"],
+)
+async def test_sensor_that_comes_with_a_new_system(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    github: FakeGitHub,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    platforms: list[Platform],
+) -> None:
+    for platform in platforms:
+        assert await async_setup_component(hass, platform, {})
+    monkeypatch.setattr(coreelec, "PLATFORMS", platforms)
+    github.projects[OFFICIAL] = COREELEC
+    source = "/sys/class/display/mode"
+    picture = "sensor.ugoos_am9_pro_picture_output"
+    box.output = without(_runs("22.0-Piers_rc1", "2026-10-02T01:00Z"), source)
+    await _add(hass, entry)
+    assert hass.states.get(picture) is None
+
+    box.output = _runs("22.0-Piers_rc2", "2026-11-10T15:10Z")
+    await _wait(hass, freezer, timedelta(seconds=61))
+    assert hass.states.get(picture).state == "2160p60hz"
+
+    box.output = with_line(box.output, source, "1080p24hz")
+    await _wait(hass, freezer, timedelta(seconds=61))
+    assert hass.states.get(picture).state == "1080p24hz"
+    assert _problems(caplog) == []
 
 
 @pytest.mark.parametrize(

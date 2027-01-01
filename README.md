@@ -2,6 +2,8 @@
 
 Shows in Home Assistant what a CoreELEC box plays and how it is doing, controls it, and tells you when there is a new CoreELEC for it: a media player, the keys of a remote, and sensors for the picture and sound format, CPU, GPU, memory, storage, network, temperature, services and uptime. It works over SSH and installs nothing on the box.
 
+This is an unofficial custom integration. It is not made, supported or endorsed by CoreELEC, Ugoos, Kodi or Home Assistant. Kodi® is a registered trademark of the XBMC Foundation.
+
 ## Boxes
 
 Any box that runs CoreELEC. It is tested on a Ugoos AM9 Pro with CoreELEC 22.
@@ -77,9 +79,9 @@ The other sensors appear once the box has given a value for them. A box that has
 
 **System update** tells you when there is a newer CoreELEC for your type of box, with its release notes. Home Assistant also lists it under **Settings > System > Updates**. Nothing is installed from there: you update the box itself, as before.
 
-- **Official or custom build:** a build names the GitHub page that it was made from. Home Assistant looks there twice a day, and nowhere else.
-- **Pre-releases** count only if the box already runs one, or if the page has no normal release of your version or a newer one.
-- **It appears** once that page has a release for your type of box. The **System version** sensor always shows what is installed.
+- **Official or custom build:** a build names the GitHub page that it was made from. Home Assistant looks there when it starts, twice a day after that, and when you choose **Check for updates** on the page **Updates**. It looks nowhere else.
+- **Pre-releases** count only if the box runs one that is on that page, or if the page has no normal release of your version or a newer one.
+- **It appears** once that page has a release for your type of box. The **System version** sensor shows what is installed.
 
 ## Buttons
 

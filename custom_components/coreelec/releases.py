@@ -82,17 +82,21 @@ def releases_with(file: re.Pattern[str], releases: list[Release]) -> list[Releas
 def find_update(
     releases: list[Release], version: str, built_at: datetime
 ) -> Release | None:
-    """Return the newest release, unless the box has it or something newer."""
+    """Return the newest release that is newer than what the box has."""
     # An older line can still get releases, such as 21.4 after 22.0.
     in_line = [one for one in releases if _line(one.version) >= _line(version)]
     mine = [one for one in in_line if _is_same(one.version, version)]
     # Only for who has one already, or where there is nothing else.
     takes_prereleases = all(one.is_prerelease for one in mine or in_line)
-    wanted = [one for one in in_line if takes_prereleases or not one.is_prerelease]
-    newest = max(wanted, key=lambda one: one.published_at, default=None)
-    if newest is None or newest in mine or newest.published_at < built_at:
-        return None
-    return newest
+    since = max([built_at, *(one.published_at for one in mine)])
+    newer = [
+        one
+        for one in in_line
+        if one not in mine
+        and (takes_prereleases or not one.is_prerelease)
+        and (_line(one.version) > _line(version) or one.published_at >= since)
+    ]
+    return max(newer, key=lambda one: one.published_at, default=None)
 
 
 async def _async_get_releases(hass: HomeAssistant, project: str) -> list[Release]:
