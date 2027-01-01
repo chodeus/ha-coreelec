@@ -73,14 +73,12 @@ async def _cards(hass: HomeAssistant, browser: MockHAClientWebSocket) -> list[An
     return section["cards"]
 
 
-async def _press(hass: HomeAssistant, card: dict[str, Any]) -> None:
-    """Do what the web page does when the user presses this button."""
-    match card["tap_action"]:
-        case {"action": "toggle"}:
-            action, target = "button.press", {"entity_id": card["entity"]}
-        case {"action": "perform-action", "perform_action": action, "target": target}:
-            pass
-    await hass.services.async_call(*action.split("."), target, blocking=True)
+def _names(hass: HomeAssistant, card: dict[str, Any]) -> list[str | None]:
+    """Return the names in the rows of a card, as the web page shows them."""
+    rows = card["entities"]
+    assert all(row["name"] == {"type": "entity"} for row in rows)
+    entities = er.async_get(hass)
+    return [entities.async_get(row["entity"]).original_name for row in rows]
 
 
 async def test_page_is_only_there_if_the_user_wants_it(
@@ -113,27 +111,15 @@ async def test_what_is_on_the_page(
 ) -> None:
     await hass.config_entries.async_setup(entry.entry_id)
     await _switch(hass, entry, on=True)
-    keys, more, player = await _cards(hass, browser)
+    remote, restart, keyboard, player, formats = await _cards(hass, browser)
 
-    assert hass.states.get(player["entity"]).name == "Ugoos AM9 Pro"
-    (keyboard,) = more["entities"]
-    assert hass.states.get(keyboard).name == "Ugoos AM9 Pro Keyboard"
-    for card in keys["cards"]:
-        await _press(hass, card)
-    rows = [box.kodi.orders[start : start + 3] for start in range(0, 9, 3)]
-
-    def _key(name: str) -> tuple[str, dict[str, str]]:
-        return "Input.ButtonEvent", {"button": name, "keymap": "R1"}
-
-    def _volume(change: str) -> tuple[str, dict[str, str]]:
-        return "Application.SetVolume", {"volume": change}
-
-    assert keys["columns"] == 3
-    assert rows == [
-        [_key("back"), _key("up"), ("Input.Home", {})],
-        [_key("left"), _key("select"), _key("right")],
-        [_volume("decrement"), _key("down"), _volume("increment")],
-    ]
+    assert remote == {"type": "custom:coreelec-remote", "entity": PLAYER}
+    assert player == {"type": "media-control", "entity": PLAYER}
+    assert _names(hass, restart) == ["Restart Kodi"]
+    assert _names(hass, keyboard) == ["Keyboard"]
+    assert _names(hass, formats) == ["Video format", "Audio format"]
+    (condition,) = restart["visibility"]
+    assert condition == {"condition": "state", "entity": PLAYER, "state": "off"}
 
 
 async def test_card_in_the_readme(
@@ -142,15 +128,15 @@ async def test_card_in_the_readme(
     box: FakeBox,
     browser: MockHAClientWebSocket,
 ) -> None:
-    """Who pastes it into a dashboard gets the same as on the page."""
+    """Who pastes it into a dashboard gets the same remote as on the page."""
     await hass.config_entries.async_setup(entry.entry_id)
     await _switch(hass, entry, on=True)
 
     text = README.partition("```yaml\n")[2].partition("```")[0]
-    card = parse_yaml(text.replace("coreelec", "ugoos_am9_pro"))
-    page = await _cards(hass, browser)
+    card = parse_yaml(text.replace("media_player.coreelec", PLAYER))
+    remote, *_ = await _cards(hass, browser)
 
-    assert card["cards"] == page
+    assert card == remote
 
 
 async def test_entity_with_another_name(
@@ -165,13 +151,34 @@ async def test_entity_with_another_name(
     entities = er.async_get(hass)
     entities.async_update_entity(PLAYER, new_entity_id="media_player.tv")
     entities.async_update_entity(
-        "button.ugoos_am9_pro_back", new_entity_id="button.tv_back"
+        "button.ugoos_am9_pro_restart_kodi", new_entity_id="button.tv_restart"
     )
 
-    keys, _, player = await _cards(hass, browser)
-    assert player["entity"] == "media_player.tv"
-    assert keys["cards"][0]["entity"] == "button.tv_back"
-    assert keys["cards"][6]["tap_action"]["target"] == {"entity_id": "media_player.tv"}
+    remote, restart, *_ = await _cards(hass, browser)
+    assert remote["entity"] == "media_player.tv"
+    assert restart["entities"][0]["entity"] == "button.tv_restart"
+    assert restart["visibility"][0]["entity"] == "media_player.tv"
+
+
+async def test_entity_that_the_user_disabled(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    browser: MockHAClientWebSocket,
+) -> None:
+    """Its row would only warn, and nobody can take it off this page."""
+    await hass.config_entries.async_setup(entry.entry_id)
+    await _switch(hass, entry, on=True)
+    for entity in ("text.ugoos_am9_pro_keyboard", "sensor.ugoos_am9_pro_audio_format"):
+        er.async_get(hass).async_update_entity(
+            entity, disabled_by=er.RegistryEntryDisabler.USER
+        )
+
+    cards = await _cards(hass, browser)
+
+    rows = [_names(hass, card) for card in cards if card["type"] == "entities"]
+    assert rows == [["Restart Kodi"], ["Video format"]]
+    assert len(cards) == 4
 
 
 async def test_page_for_each_of_two_boxes(
@@ -197,8 +204,8 @@ async def test_page_for_each_of_two_boxes(
 
     await _switch(hass, entry, on=False)
 
-    *_, player = await _cards(hass, browser)
-    assert player["entity"] == "media_player.bedroom"
+    remote, *_ = await _cards(hass, browser)
+    assert remote["entity"] == "media_player.bedroom"
 
 
 async def test_home_assistant_whose_dashboards_have_changed(

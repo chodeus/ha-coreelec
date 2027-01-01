@@ -56,6 +56,14 @@ reviews:
         - A value the box did not give is None, never 0.
         - Texts live in translations/en.json only; there is no strings.json. The names of
           formats stay in formats.py: Home Assistant only translates a state as a whole.
+          The card's own texts stay in remote.js, which cannot read en.json.
+    - path: "custom_components/coreelec/remote.js"
+      instructions: |
+        - Browsers get this file as it is. Home Assistant still supports Chrome 59,
+          Firefox 94 and Safari 12: flag syntax, functions and CSS that one of them
+          does not know, unless the card only looks plainer without it.
+        - Once a key is released, or left in any other way, the card starts no further
+          step. The step that is on its way may still arrive.
     - path: "tests/**"
       instructions: |
         - Tests talk to a real SSH server, tests/fake_box.py. Flag a mock of asyncssh
