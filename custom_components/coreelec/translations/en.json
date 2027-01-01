@@ -48,7 +48,7 @@
       },
       "user": {
         "title": "Add a CoreELEC box",
-        "description": "Home Assistant reads the box over SSH once a minute. Turn SSH on first: in the CoreELEC settings on the box, under Services.",
+        "description": "Home Assistant reads and controls the box over SSH. Turn SSH on first: in the CoreELEC settings on the box, under Services.",
         "data": {
           "host": "Host",
           "password": "Password",
@@ -64,7 +64,7 @@
       },
       "zeroconf_confirm": {
         "title": "Add this CoreELEC box",
-        "description": "Home Assistant found **{name}** on your network. It will read the box over SSH once a minute.",
+        "description": "Home Assistant found **{name}** on your network. It will read and control the box over SSH.",
         "data": {
           "password": "Password"
         },
@@ -75,20 +75,44 @@
     }
   },
   "entity": {
+    "button": {
+      "reboot": { "name": "Reboot" },
+      "restart_kodi": { "name": "Restart Kodi" }
+    },
     "sensor": {
+      "cable_speed": { "name": "Network cable speed" },
       "cpu_usage": { "name": "CPU usage" },
       "failed_services": { "name": "Failed services" },
       "gpu_usage": { "name": "GPU usage" },
+      "hdr_type": {
+        "name": "HDR type",
+        "state": {
+          "dolby_vision": "Dolby Vision",
+          "dolby_vision_low_latency": "Dolby Vision (low latency)",
+          "hdr10": "HDR10",
+          "hdr10_plus": "HDR10+",
+          "hlg": "HLG",
+          "other_hdr": "Other HDR",
+          "sdr": "SDR"
+        }
+      },
+      "last_crash": { "name": "Last Kodi crash" },
       "load_15m": { "name": "Load (15 min)" },
       "load_1m": { "name": "Load (1 min)" },
       "load_5m": { "name": "Load (5 min)" },
       "memory_usage": { "name": "Memory usage" },
       "network_in": { "name": "Network in" },
       "network_out": { "name": "Network out" },
+      "picture_mode": { "name": "Picture output" },
       "running_services": { "name": "Running services" },
       "storage_usage": { "name": "Storage usage" },
       "swap_usage": { "name": "Swap usage" },
       "version": { "name": "System version" }
+    }
+  },
+  "exceptions": {
+    "not_confirmed": {
+      "message": "The box did not confirm this: {error}"
     }
   }
 }

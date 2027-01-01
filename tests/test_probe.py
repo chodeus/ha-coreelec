@@ -39,6 +39,11 @@ def test_first_reading(freezer: FrozenDateTimeFactory) -> None:
     assert reading.temperature == 39.3
     assert reading.running_services == 25
     assert reading.failed_services == 0
+    assert reading.cable_speed == 1000
+    assert reading.picture_mode == "2160p60hz"
+    assert reading.hdr_type == "sdr"
+    # The newer of the two crash logs.
+    assert reading.last_crash == datetime(2026, 12, 29, 0, 47, 43, tzinfo=UTC)
     assert reading.swap_usage is None
     assert reading.cpu_usage is None
     assert reading.network_in is None
@@ -149,6 +154,38 @@ def test_box_with_swap() -> None:
     assert parse(output).swap_usage == 25.0
 
 
+@pytest.mark.parametrize("unplugged", ["-1", "0"])
+def test_cable_speed_needs_a_cable(unplugged: str) -> None:
+    source = "/sys/class/net/eth0/speed"
+    output = with_line(OUTPUT, source, unplugged)
+    assert parse(output).cable_speed is None
+
+    second_adapter = "/sys/class/net/eth1/speed:100\n"
+    assert parse(output + second_adapter).cable_speed == 100
+
+
+@pytest.mark.parametrize(
+    ("mode", "shown"),
+    [
+        ("1080i50hz", "1080i50hz"),
+        ("smpte24hz", "smpte24hz"),
+        ("576cvbs", "576cvbs"),
+        ("null", None),
+        ("invalid", None),
+        ("dummy_l", None),
+    ],
+)
+def test_picture_mode_needs_a_tv(mode: str, shown: str | None) -> None:
+    output = with_line(OUTPUT, "/sys/class/display/mode", mode)
+    assert parse(output).picture_mode == shown
+
+
+def test_new_hdr_type_is_not_taken_for_another_one() -> None:
+    source = "/sys/class/amhdmitx/amhdmitx0/hdmi_hdr_status"
+
+    assert parse(with_line(OUTPUT, source, "HDR12")).hdr_type is None
+
+
 def test_failed_service_is_counted() -> None:
     failed = "service:smbd.service loaded failed failed Samba SMB Daemon\n"
 
@@ -163,6 +200,10 @@ def test_missing_source_blanks_only_its_own_value() -> None:
     output = without(output, "service:")
     output = without(output, "/sys/class/thermal/")
     output = without(output, "/sys/class/mpgpu/")
+    output = without(output, "/sys/class/display/")
+    output = without(output, "/sys/class/amhdmitx/")
+    output = without(output, "/sys/class/net/eth0/speed")
+    output = without(output, "crash:")
 
     reading = parse(output)
 
@@ -171,6 +212,10 @@ def test_missing_source_blanks_only_its_own_value() -> None:
     assert reading.failed_services is None
     assert reading.temperature is None
     assert reading.gpu_usage is None
+    assert reading.picture_mode is None
+    assert reading.hdr_type is None
+    assert reading.cable_speed is None
+    assert reading.last_crash is None
     assert reading.memory_usage == 32.1
 
 

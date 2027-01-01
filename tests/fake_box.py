@@ -77,6 +77,7 @@ class FakeBox:
         self.password = "Qm4-correct"
         self.status = 0
         self.loses_connection = False
+        self.kills_commands = False
         self.addresses = ["127.0.0.1"]
         self.port = 0
         self.commands: list[str | None] = []
@@ -152,6 +153,9 @@ class FakeBox:
             await process.stdout.drain()
             await asyncio.sleep(0.05)
             connection.abort()
+            return
+        if self.kills_commands:
+            process.exit_with_signal("TERM")
             return
         process.stdout.write(self.output)
         process.exit(self.status)
