@@ -1,5 +1,8 @@
 {
   "entity": {
+    "binary_sensor": {
+      "screensaver": { "default": "mdi:monitor", "state": { "on": "mdi:sleep" } }
+    },
     "button": {
       "back": { "default": "mdi:arrow-u-left-top" },
       "down": { "default": "mdi:chevron-down" },

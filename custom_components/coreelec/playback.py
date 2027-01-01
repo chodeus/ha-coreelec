@@ -59,6 +59,7 @@ IS_FILM: Final = "VideoPlayer.Content(movies)"
 # Kodi calls one open picture playing too, but only a slideshow goes on.
 IS_SLIDESHOW: Final = "Slideshow.IsActive"
 IS_PASSTHROUGH: Final = "Player.Passthrough"
+IS_SCREENSAVER_ON: Final = "System.ScreenSaverActive"
 FACTS: Final = (IS_FILM, IS_SLIDESHOW, IS_PASSTHROUGH)
 PROGRESS: Final = ("speed", "time", "totaltime", "canseek")
 
@@ -94,6 +95,9 @@ class Playback:
     video: str | None = None
     audio: str | None = None
     picture: Picture | None = None
+    # Not about what plays, but read with it: Kodi knows these at any time.
+    is_muted: bool | None = None
+    is_screensaver_on: bool | None = None
 
     def only_went_on_since(self, old: Playback) -> bool:
         """Tell if nothing but the time has changed, as a user expects it to."""
@@ -108,9 +112,16 @@ class Playback:
 
 
 async def async_get_playback(ask: Callable[..., Awaitable[Any]]) -> Playback:
-    """Ask Kodi what it plays."""
+    """Ask Kodi what it plays, and what it knows at any time."""
     with kodi_errors():
-        return await _async_get_playback(ask)
+        playback = await _async_get_playback(ask)
+        sound = await ask("Application.GetProperties", properties=["muted"])
+        screen = await ask("XBMC.GetInfoBooleans", booleans=[IS_SCREENSAVER_ON])
+        return replace(
+            playback,
+            is_muted=sound["muted"],
+            is_screensaver_on=screen[IS_SCREENSAVER_ON],
+        )
 
 
 async def _async_get_playback(ask: Callable[..., Awaitable[Any]]) -> Playback:

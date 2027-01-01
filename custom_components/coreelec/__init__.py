@@ -12,8 +12,10 @@ from .const import CONF_REMOTE, DOMAIN, LOGGER
 from .coordinator import CoreElecConfigEntry, CoreElecCoordinator
 
 PLATFORMS = [
+    Platform.BINARY_SENSOR,
     Platform.BUTTON,
     Platform.MEDIA_PLAYER,
+    Platform.NOTIFY,
     Platform.SENSOR,
     Platform.TEXT,
     Platform.UPDATE,

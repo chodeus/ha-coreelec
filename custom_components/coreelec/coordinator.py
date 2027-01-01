@@ -26,6 +26,8 @@ from .releases import ReleaseCoordinator
 
 # Kodi needs some time to start. After this many quick looks, once a minute is enough.
 QUICK_LOOKS: Final = 12
+# Kodi is read again after an announcement with a name that starts like one of these.
+NEWS: Final = ("Player.", "Application.OnVolumeChanged", "GUI.OnScreensaver")
 
 type CoreElecConfigEntry = ConfigEntry[CoreElecCoordinator]
 
@@ -254,7 +256,7 @@ class Kodi:
         if method in {"Player.OnAVStart", "Player.OnStop"}:
             # The TV needs some seconds to change its picture mode.
             self._box.async_read_after(SOON)
-        if method.startswith("Player."):
+        if method.startswith(NEWS):
             self.async_read()
 
     @callback

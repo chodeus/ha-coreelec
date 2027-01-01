@@ -164,7 +164,9 @@ async def test_what_plays(
 
     found = await async_get_playback(kodi.async_request)
 
-    assert found == replace(playback, position=found.position)
+    assert found == replace(
+        playback, position=found.position, is_muted=False, is_screensaver_on=False
+    )
     assert (found.position and found.position.seconds) == seconds
 
 
@@ -335,11 +337,12 @@ async def test_refused_question(kodi: KodiSession) -> None:
         "XBMC.GetInfoBooleans",
         "Player.GetProperties",
         "Textures.GetTextures",
+        "Application.GetProperties",
     ],
 )
 async def test_empty_answer(kodi: KodiSession, box: FakeBox, question: str) -> None:
     box.kodi.play("film")
-    box.kodi.answers[question] = None
+    box.kodi.ignores = {question}
 
     with pytest.raises(KodiError, match="Kodi gave an incomplete answer"):
         await async_get_playback(kodi.async_request)

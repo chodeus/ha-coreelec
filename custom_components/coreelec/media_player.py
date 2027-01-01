@@ -14,6 +14,7 @@ from homeassistant.components.media_player.const import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .const import SOON
 from .coordinator import CoreElecConfigEntry, CoreElecCoordinator
 from .entity import KodiEntity, action_errors
 from .picture import async_fetch_picture
@@ -25,6 +26,7 @@ PARALLEL_UPDATES = 0
 ALWAYS: Final = (
     MediaPlayerEntityFeature.PAUSE
     | MediaPlayerEntityFeature.STOP
+    | MediaPlayerEntityFeature.VOLUME_MUTE
     | MediaPlayerEntityFeature.VOLUME_STEP
 )
 WHILE_PLAYING: Final = (
@@ -71,6 +73,7 @@ class CoreElecPlayer(KodiEntity, MediaPlayerEntity):
         if (playback := self._kodi.playback) is None:
             return
         self._attr_state = playback.state
+        self._attr_is_volume_muted = playback.is_muted
         self._attr_supported_features = ALWAYS
         if playback.state in {MediaPlayerState.PLAYING, MediaPlayerState.PAUSED}:
             self._attr_supported_features |= WHILE_PLAYING
@@ -144,6 +147,13 @@ class CoreElecPlayer(KodiEntity, MediaPlayerEntity):
     async def async_volume_down(self) -> None:
         """Turn the volume down by one step."""
         await self._async_ask("Application.SetVolume", volume="decrement")
+
+    @override
+    async def async_mute_volume(self, mute: bool) -> None:
+        """Mute the sound, or bring it back."""
+        await self._async_ask("Application.SetMute", mute=mute)
+        # Kodi announces nothing if a sound system on HDMI takes the mute.
+        self.coordinator.async_read_after(SOON)
 
     @property
     def _is_still_picture(self) -> bool:

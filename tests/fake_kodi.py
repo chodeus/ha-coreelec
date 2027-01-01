@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from copy import deepcopy
+from functools import partial
 import json
 from pathlib import Path
 import re
@@ -16,7 +17,9 @@ RECORDED = json.loads((Path(__file__).parent / "fixtures" / "kodi.json").read_te
 
 # Requests that change something. The real Kodi took them as the tests expect them.
 ORDERS = {
+    "Application.SetMute",
     "Application.SetVolume",
+    "GUI.ShowNotification",
     "Input.ButtonEvent",
     "Input.Home",
     "Input.SendText",
@@ -71,6 +74,11 @@ class FakeKodi:
         self.refuses: set[str] = set()
         # Questions that get an answer with nothing in it, as while it quits.
         self.ignores: set[str] = set()
+        # What Kodi knows at any time, whatever it plays.
+        self.is_muted = False
+        self.has_screensaver = False
+        # One on HDMI that takes the mute. From Kodi's source, not from a recording.
+        self.has_sound_system = False
         self.answers: dict[str, Any] = deepcopy(RECORDED["nothing"])
         # What happens once after this question, answered or not.
         self.after: dict[str, Callable[[], None]] = {}
@@ -115,9 +123,26 @@ class FakeKodi:
         self.answers = deepcopy(RECORDED["nothing"])
         self.announce("Player.OnStop")
 
-    def announce(self, *methods: str) -> None:
+    def mute(self, is_muted: bool) -> None:
+        """Mute the sound or bring it back, like the key of the real remote."""
+        if is_muted == self.is_muted:
+            return
+        self.is_muted = is_muted
+        if not self.has_sound_system:
+            sound = {"muted": is_muted, "volume": 98}
+            self.announce("Application.OnVolumeChanged", data=sound)
+
+    def rest(self, has_screensaver: bool) -> None:
+        """Start the screensaver, or end it like a key does."""
+        self.has_screensaver = has_screensaver
+        if has_screensaver:
+            self.announce("GUI.OnScreensaverActivated")
+        else:
+            self.announce("GUI.OnScreensaverDeactivated", data={"shuttingdown": False})
+
+    def announce(self, *methods: str, data: Any = None) -> None:
         """Tell everyone that is connected what happened."""
-        params = {"data": None, "sender": "xbmc"}
+        params = {"data": data, "sender": "xbmc"}
         messages = [
             {"jsonrpc": "2.0", "method": method, "params": params} for method in methods
         ]
@@ -133,9 +158,8 @@ class FakeKodi:
         players = [None, *(player["playerid"] for player in active)]
         is_possible = params.get("playerid") in players
         if is_possible and self.is_obedient and method in ORDERS:
-            self.orders.append((method, params))
-            return {"result": "OK"}
-        about_kodi = self._about_kodi(method, params)
+            return self._obey(method, params)
+        about_kodi = self._about_kodi(method, params) or self._about_now(method, params)
         if about_kodi and method not in self.refuses:
             return {"result": about_kodi}
         if not is_possible or method not in self.answers:
@@ -168,6 +192,30 @@ class FakeKodi:
                     "limits": {"end": end, "start": 0, "total": end},
                 }
         return None
+
+    def _about_now(self, method: str, params: dict[str, Any]) -> dict[str, Any] | None:
+        """Answer what a real Kodi 21.2 knows whatever it plays, in its own form."""
+        match method, params:
+            case "Application.GetProperties", {"properties": ["muted"]}:
+                return {"muted": self.is_muted}
+            case "XBMC.GetInfoBooleans", {"booleans": ["System.ScreenSaverActive"]}:
+                return {"System.ScreenSaverActive": self.has_screensaver}
+        return None
+
+    def _obey(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        """Take an order like the real Kodi, which announces a mute after its answer."""
+        if method == "GUI.ShowNotification" and not _is_notification(params):
+            return {"error": {"code": -32602, "message": "Invalid params."}}
+        self.orders.append((method, params))
+        if method != "Application.SetMute":
+            return {"result": "OK"}
+        self.after[method] = partial(self.mute, params["mute"])
+        return {"result": params["mute"]}
+
+
+def _is_notification(params: dict[str, Any]) -> bool:
+    """Tell if it has the title and the message that the real Kodi insists on."""
+    return all(isinstance(params.get(name), str) for name in ("title", "message"))
 
 
 def _filtered(
