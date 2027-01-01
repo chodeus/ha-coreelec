@@ -130,6 +130,16 @@ class Kodi:
         self._outdated = False
         self._looks = 0
 
+    @property
+    def is_connected(self) -> bool:
+        """Tell if there is a session with Kodi now."""
+        return self._session is not None
+
+    def installed_version(self, add_on_id: str) -> str | None:
+        """Return the version of an add-on, or None if it is not known to be there."""
+        add_on = self.add_ons.installed.get(add_on_id) if self.add_ons else None
+        return add_on.version if add_on else None
+
     async def async_request(self, method: str, **params: Any) -> None:
         """Ask Kodi to do something."""
         if self._session is None:

@@ -155,8 +155,13 @@ def find_update(
     ]
     if built_at is not None:
         return max(newer, key=lambda one: one.published_at, default=None)
+    return newest_of(newer)
+
+
+def newest_of(releases: list[Release]) -> Release | None:
+    """Return the release with the highest version, or the last one of equal ones."""
     return max(
-        newer,
+        releases,
         key=lambda one: (_line(one.version), one.stage, one.published_at),
         default=None,
     )

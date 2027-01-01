@@ -82,7 +82,7 @@ A notice tells you when there is a newer version, with its release notes. Home A
 
 Home Assistant looks at the GitHub pages below when it starts, twice a day after that, and when you choose **Check for updates** on the page **Updates**.
 
-**System update** is for CoreELEC itself. A build names the GitHub page that it was made from, so this works for an official and for a custom build. The notice appears once that page has a release for your type of box. The **System version** sensor shows what is installed.
+**System update** is for CoreELEC itself. A build names the GitHub page that it was made from, so this works for an official and for a custom build. The notice appears once that page has a release for your type of box. The **System version** sensor shows what is installed, and so does the line **Firmware** on the page of the box.
 
 **Add-ons from a zip file**, such as a Plex player: Home Assistant looks for their GitHub page itself. It tries the page that the add-on names, then the copies (forks) of that page and the projects that have the ID of the add-on as their name. A page counts only if it has a release with the version on your box. With a newer version that is on no page, such as a test build, the notices go on with the page that was found before. With many such add-ons, the first search can take a few hours.
 
@@ -146,3 +146,11 @@ cards:
 - The connection is encrypted, and the saved password is only sent to a device with the SSH host key of the box.
 - Home Assistant stores the password as readable text in its own configuration, as it does for other integrations.
 - When the password on the box was changed, Home Assistant asks for the new one. When the box has a new SSH host key, it warns you before the password is sent.
+
+## Report a problem
+
+Open an [issue](https://github.com/chodeus/ha-coreelec/issues) and add the diagnostics file. To get it, go to **Settings > Devices & services > CoreELEC**, open the menu with the three dots next to the box and choose **Download diagnostics**.
+
+- **In the file:** the model, the CoreELEC version and the GitHub page that it names, the last value of each sensor, whether Kodi is connected and plays, and your add-ons from a zip file with their versions and GitHub pages.
+- **Left out:** the names of what you play, your login, the SSH key of the box and its network addresses.
+- **Added by Home Assistant**, as in the file of every integration: facts about itself, such as its version, your time zone and a list of your custom integrations.

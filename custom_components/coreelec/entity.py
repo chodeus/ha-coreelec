@@ -32,6 +32,7 @@ class CoreElecEntity(CoordinatorEntity[CoreElecCoordinator]):
             identifiers={(DOMAIN, mac)},
             model=coordinator.data.model,
             name=coordinator.config_entry.title,
+            sw_version=coordinator.data.version,
         )
 
 
