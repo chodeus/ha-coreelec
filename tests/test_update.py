@@ -165,6 +165,7 @@ async def test_newer_system(
         ([RC2, OMEGA], "21.2-Omega", "2025-01-19T10:00Z", ARM64, "21.3-Omega"),
         ([RC2, OMEGA], "22.0-Piers_rc1", "2026-10-01T21:00Z", ARM64, "22.0-Piers_rc2"),
         ([RC2, OMEGA], "22.0-devel", "2026-11-20T10:00Z", ARM64, None),
+        ([RC2, OMEGA], "22.0-devel", "2026-11-01T10:00Z", ARM64, "22.0-Piers_rc2"),
         ([PIERS, RC2], "22.0-Piers_rc2", "2026-11-10T15:10Z", ARM64, "22.0-Piers"),
         ([NEXT_RC, PIERS], "22.0-Piers", "2027-02-01T10:00Z", ARM64, None),
         (

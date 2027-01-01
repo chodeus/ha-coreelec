@@ -148,13 +148,23 @@ class Kodi:
 
     @callback
     def async_read_add_ons(self) -> None:
-        """Read the add-ons, next to what Kodi plays, if there is a session."""
-        if self._session is not None:
-            self._box.config_entry.async_create_background_task(
-                self._box.hass,
-                self._async_read_add_ons(self._session),
-                f"{self._box.name} - add-ons",
-            )
+        """Read the add-ons, next to what Kodi plays."""
+        self._box.config_entry.async_create_background_task(
+            self._box.hass, self.async_update_add_ons(), f"{self._box.name} - add-ons"
+        )
+
+    async def async_update_add_ons(self) -> None:
+        """Read the add-ons, if there is a session."""
+        if self._session is None:
+            return
+        try:
+            add_ons = await async_get_add_ons(self._session.async_request)
+        except CoreElecError as err:
+            LOGGER.debug("No add-ons from Kodi on %s: %s", self._box.name, err)
+            return
+        if add_ons != self.add_ons:
+            self.add_ons = add_ons
+            self._box.async_update_listeners()
 
     @callback
     def async_expect_start(self) -> None:
@@ -205,16 +215,6 @@ class Kodi:
             LOGGER.debug("Kodi on %s cannot be read: %s", self._box.name, err)
             self.async_leave()
             return None
-
-    async def _async_read_add_ons(self, session: KodiSession) -> None:
-        try:
-            add_ons = await async_get_add_ons(session.async_request)
-        except CoreElecError as err:
-            LOGGER.debug("No add-ons from Kodi on %s: %s", self._box.name, err)
-            return
-        if add_ons != self.add_ons:
-            self.add_ons = add_ons
-            self._box.async_update_listeners()
 
     @callback
     def _async_show(self, playback: Playback | None) -> None:

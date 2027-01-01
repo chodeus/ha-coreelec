@@ -306,8 +306,7 @@ class AddOnFlow(ConfigSubentryFlow):
     ) -> SubentryFlowResult:
         """Ask for the page, and find the add-ons that it has zip files for."""
         entry: CoreElecConfigEntry = self._get_entry()
-        is_loaded = entry.state is ConfigEntryState.LOADED
-        if not is_loaded or (add_ons := entry.runtime_data.kodi.add_ons) is None:
+        if (add_ons := await _async_get_add_ons(entry)) is None:
             return self.async_abort(reason="add_ons_unknown")
         if user_input is None:
             return self._show_form({}, None)
@@ -353,6 +352,16 @@ class AddOnFlow(ConfigSubentryFlow):
             data_schema=self.add_suggested_values_to_schema(PAGE_SCHEMA, user_input),
             errors={"base": error} if error else {},
         )
+
+
+async def _async_get_add_ons(entry: CoreElecConfigEntry) -> AddOns | None:
+    """Return the add-ons on a box, or None if they were never read."""
+    if entry.state is not ConfigEntryState.LOADED:
+        return None
+    kodi = entry.runtime_data.kodi
+    # The user can have installed the add-on just now.
+    await kodi.async_update_add_ons()
+    return kodi.add_ons
 
 
 def _with_zip_file(add_ons: AddOns, releases: list[Release]) -> dict[str, str]:

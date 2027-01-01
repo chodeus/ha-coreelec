@@ -51,6 +51,11 @@ class Release:
         """Return the version to show."""
         return self.versions[0]
 
+    @property
+    def stage(self) -> tuple[str, int]:
+        """Return how finished it is: a file tells more than a tag such as 1.2.0-dev."""
+        return _stage(self.versions[-1])
+
 
 class ReleaseCoordinator(DataUpdateCoordinator[list[Release]]):
     """Keeps the newest releases of a project."""
@@ -110,10 +115,10 @@ def find_update(
     def _is_newer(one: Release) -> bool:
         if _line(one.version) != _line(version):
             return True
-        # Of an equal number, a date tells more than the name.
-        if since is not None:
-            return one.published_at >= since
-        return _stage(one.version) > _stage(version)
+        # Not for a system: who builds one can name it freely, so its date decides.
+        if built_at is None and one.stage != _stage(version):
+            return one.stage > _stage(version)
+        return since is not None and one.published_at >= since
 
     newer = [
         one
@@ -149,9 +154,11 @@ async def async_get_releases(hass: HomeAssistant, project: str) -> list[Release]
 
 
 def _versions(file: re.Pattern[str], release: Release) -> tuple[str, ...]:
-    """Return what a release calls such a file; the first version is the one to show."""
+    """Return what a release calls the newest of such files, the one to show first."""
     names = [name[1] for name in map(file.fullmatch, release.files) if name]
-    versions = tuple(version for version in names if version)
+    # Some projects keep all their files in one release, also the old ones.
+    newest = max((_rank(name) for name in names if name), default=None)
+    versions = tuple(name for name in names if name and _rank(name) == newest)
     tag = VERSION_TAG.match(release.tag)
     if names and tag and not versions:
         return (tag[1],)
@@ -187,3 +194,8 @@ def _stage(version: str) -> tuple[str, int]:
     # The order of the alphabet is the right one: alpha, beta, rc, release.
     found = UNFINISHED.search(version)
     return (found[1].lower(), int(found[2] or 0)) if found else ("release", 0)
+
+
+def _rank(version: str) -> tuple[tuple[int, ...], tuple[str, int]]:
+    """Return the place of a version in the order: its number, then its stage."""
+    return (_line(version), _stage(version))

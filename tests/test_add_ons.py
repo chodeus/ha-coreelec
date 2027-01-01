@@ -57,6 +57,21 @@ RC = zip_release(
     "v2.2.0-RC1", "2026-12-30T14:04:46Z", "script.example.zip", prerelease=True
 )
 FINAL = zip_release("v2.2.0", "2026-12-30T14:04:46Z", "script.example-2.2.0.zip")
+# Others keep one release for all their files, in any order.
+ALL = zip_release(
+    "script.example",
+    "2026-10-18T16:43:13Z",
+    "script.example-2.1.21.zip",
+    "script.example-2.1.22.zip",
+    "script.example-2.1.20.zip",
+)
+BETAS = zip_release(
+    "beta",
+    "2026-10-18T16:43:13Z",
+    "script.example-2.2.0.beta9.zip",
+    "script.example-2.2.0.beta10.zip",
+    prerelease=True,
+)
 
 
 def _for_two_kodis(
@@ -65,6 +80,11 @@ def _for_two_kodis(
     """Return a release with a file for each of two generations of Kodi."""
     files = [f"script.example-{version}+{kodi}.1.zip" for kodi in ("leia", "matrix")]
     return zip_release(tag, published_at, *files, prerelease=prerelease)
+
+
+DEV = _for_two_kodis(
+    "2.2.0-dev", "2026-12-30T14:04:46Z", "2.2.0.beta10", prerelease=True
+)
 
 
 @pytest.fixture(autouse=True)
@@ -304,16 +324,15 @@ async def test_add_on_that_is_installed_after_its_page_was_added(
     added: MockConfigEntry,
     box: FakeBox,
     github: FakeGitHub,
-    freezer: FrozenDateTimeFactory,
 ) -> None:
     files = ("script.example-2.1.21.zip", "service.example-1.0.1.zip")
     github.projects[PROJECT] = [zip_release("v9", "2026-12-31T04:18:35Z", *files)]
     await _submit(hass, await _open_form(hass, added))
     others = {state.entity_id for state in hass.states.async_all()}
+    form = await _open_form(hass, added)
     box.kodi.add_ons["service.example"] = ("Example Service", "1.0.0")
-    await _wait(hass, freezer, timedelta(seconds=61))
 
-    result = await _submit(hass, await _open_form(hass, added))
+    result = await _submit(hass, form)
 
     assert result["reason"] == "already_configured"
     (page,) = added.subentries.values()
@@ -323,6 +342,18 @@ async def test_add_on_that_is_installed_after_its_page_was_added(
     assert others <= shown
     assert hass.states.get(PLAYER).state == STATE_ON
     assert hass.states.get(SERVICE).attributes["latest_version"] == "1.0.1"
+
+
+async def test_form_while_kodi_is_off(
+    hass: HomeAssistant, added: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.quit()
+
+    result = await _submit(hass, await _open_form(hass, added))
+
+    # The add-ons that it had before are still on the box.
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert hass.states.get(PLAYER).state == STATE_ON
 
 
 async def test_add_on_whose_id_begins_like_another(
@@ -472,6 +503,17 @@ async def test_add_ons_that_are_not_known_yet(
             "8.0.0~beta20+matrix.1",
             "8.0.0",
         ),
+        # Only the files tell which beta this is.
+        *(
+            ([DEV], *versions)
+            for versions in (
+                ("2.2.0~alpha9+matrix.1", "2.2.0-dev"),
+                ("2.2.0~beta9+matrix.1", "2.2.0-dev"),
+                ("2.2.0~beta10+matrix.1", None),
+                ("2.2.0~beta11+matrix.1", None),
+                ("2.2.0+matrix.1", None),
+            )
+        ),
         # A second build of the same number, with its own files.
         (
             [
@@ -485,6 +527,25 @@ async def test_add_ons_that_are_not_known_yet(
             ],
             "2.0.30+matrix.1",
             "2.0.30-2",
+        ),
+        ([ALL], "2.1.20", "2.1.22"),
+        ([ALL], "2.1.21", "2.1.22"),
+        ([ALL], "2.1.22", None),
+        ([BETAS], "2.2.0~beta9", "2.2.0.beta10"),
+        ([BETAS], "2.2.0~beta10", None),
+        # An older beta that was published later.
+        (
+            [
+                zip_release(
+                    "v2.2.0-beta5",
+                    "2026-12-15T14:04:46Z",
+                    "script.example-2.2.0.beta5.zip",
+                    prerelease=True,
+                ),
+                BETA,
+            ],
+            "2.2.0~beta10",
+            None,
         ),
         # The beta that is installed is not on the page any more.
         ([BETA, OLD], "2.2.0~beta", "2.2.0.beta10"),

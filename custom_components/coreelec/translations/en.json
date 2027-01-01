@@ -77,13 +77,13 @@
   "config_subentries": {
     "add_on": {
       "abort": {
-        "add_ons_unknown": "Home Assistant has not read the add-ons on this box yet. The box must be on and connected, Kodi must run, and in Kodi's settings, under Services > Control, Allow remote control from applications on this system must be on. Then try again.",
+        "add_ons_unknown": "Home Assistant has not read the add-ons on this box yet. The box must be on and connected, Kodi must run, and in Kodi's settings, under Services > Control, Allow remote control from applications on this system must be on. Then try again after a minute.",
         "already_configured": "This page was already added. Home Assistant now follows every add-on on your box that it has a zip file for."
       },
       "entry_type": "Kodi add-on",
       "error": {
         "no_answer": "Home Assistant could not get the releases from GitHub. Check its internet connection, or try again in an hour: GitHub limits how often it answers.",
-        "no_zip_file": "Home Assistant found no release on this page with a zip file for an add-on on your box. Check the address, and that the add-on has been installed for at least a minute. The file needs a name such as script.example-1.2.3.zip, with the ID and the version of the add-on.",
+        "no_zip_file": "Home Assistant found no release on this page with a zip file for an add-on on your box. Check the address, that the add-on is installed, and that Kodi runs. The file needs a name such as script.example-1.2.3.zip, with the ID and the version of the add-on.",
         "not_github": "This is not the address of a project on GitHub. It looks like github.com/owner/project."
       },
       "initiate_flow": {
