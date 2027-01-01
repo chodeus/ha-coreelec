@@ -20,6 +20,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.icon import async_get_icons
 from homeassistant.helpers.translation import async_translate_state
 from homeassistant.util import dt as dt_util
 
@@ -58,6 +59,26 @@ def _stack_traces(caplog: pytest.LogCaptureFixture) -> list[str]:
 async def _wait(hass: HomeAssistant, seconds: int = 61) -> None:
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=seconds))
     await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_icons(hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox) -> None:
+    """Without one, a sensor or button looks like every other."""
+    box.kodi.update_mode = 1
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    icons = (await async_get_icons(hass, "entity", {DOMAIN}))[DOMAIN]
+    registry = er.async_get(hass)
+
+    without_icon = [
+        entity.entity_id
+        for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if entity.domain in {"button", "sensor"}
+        and entity.original_device_class is None
+        and entity.translation_key not in icons[entity.domain]
+    ]
+
+    assert "sensor.ugoos_am9_pro_add_on_updates" in registry.entities
+    assert without_icon == []
 
 
 async def test_all_sensors(

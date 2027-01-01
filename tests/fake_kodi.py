@@ -68,6 +68,8 @@ class FakeKodi:
         self.is_stuck = False
         self.is_obedient = True
         self.refuses: set[str] = set()
+        # Questions that get an answer with nothing in it, as while it quits.
+        self.ignores: set[str] = set()
         self.answers: dict[str, Any] = deepcopy(RECORDED["nothing"])
         # What happens once after this question, answered or not.
         self.after: dict[str, Callable[[], None]] = {}
@@ -77,6 +79,7 @@ class FakeKodi:
         # What Kodi does with updates: 0 installs them, 1 tells, 2 never looks.
         self.update_mode = 0
         self.orders: list[tuple[str, dict[str, Any]]] = []
+        self.asked: list[str] = []
         self.clients: list[_Client] = []
 
     def connect(self, host: str, port: int) -> _Client:
@@ -121,6 +124,9 @@ class FakeKodi:
 
     def answer(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         """Answer a question with only what it asks for, or take an order."""
+        self.asked.append(method)
+        if method in self.ignores:
+            return {"result": None}
         active = self.answers["Player.GetActivePlayers"] or []
         players = [None, *(player["playerid"] for player in active)]
         is_possible = params.get("playerid") in players

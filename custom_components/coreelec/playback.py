@@ -9,7 +9,7 @@ from homeassistant.components.media_player.const import MediaPlayerState, MediaT
 from homeassistant.util import dt as dt_util
 
 from .formats import audio_format, video_format
-from .kodi import KodiError
+from .kodi import kodi_errors
 from .picture import Picture, async_find_picture
 
 # Kodi can show pictures while it plays music: the first of these players counts.
@@ -109,11 +109,8 @@ class Playback:
 
 async def async_get_playback(ask: Callable[..., Awaitable[Any]]) -> Playback:
     """Ask Kodi what it plays."""
-    try:
+    with kodi_errors():
         return await _async_get_playback(ask)
-    except (LookupError, TypeError) as err:
-        # It answers with nothing while it quits.
-        raise KodiError(f"Kodi gave an incomplete answer: {err!r}") from err
 
 
 async def _async_get_playback(ask: Callable[..., Awaitable[Any]]) -> Playback:

@@ -304,7 +304,7 @@ class AddOnFlow(ConfigSubentryFlow):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Ask for the page, and save which add-ons it has zip files for."""
+        """Ask for the page, and find the add-ons that it has zip files for."""
         entry: CoreElecConfigEntry = self._get_entry()
         is_loaded = entry.state is ConfigEntryState.LOADED
         if not is_loaded or (add_ons := entry.runtime_data.kodi.add_ons) is None:
@@ -322,8 +322,25 @@ class AddOnFlow(ConfigSubentryFlow):
         names = _with_zip_file(add_ons, releases)
         if not names:
             return self._show_form(user_input, "no_zip_file")
+        return self._save(entry, project, names)
+
+    def _save(
+        self, entry: CoreElecConfigEntry, project: str, names: dict[str, str]
+    ) -> SubentryFlowResult:
+        """Save a new page, or which add-ons a saved one is for now."""
+        title = ", ".join(names.values())
+        for page in entry.get_subentries_of_type(ADD_ON):
+            if page.unique_id == project.lower():
+                return self.async_update_reload_and_abort(
+                    entry,
+                    page,
+                    title=title,
+                    data_updates={CONF_ADD_ONS: names},
+                    reason="already_configured",
+                    reload_even_if_entry_is_unchanged=False,
+                )
         return self.async_create_entry(
-            title=", ".join(names.values()),
+            title=title,
             data={CONF_PROJECT: project, CONF_ADD_ONS: names},
             unique_id=project.lower(),
         )
@@ -343,9 +360,5 @@ def _with_zip_file(add_ons: AddOns, releases: list[Release]) -> dict[str, str]:
     return {
         add_on_id: add_on.name
         for add_on_id, add_on in add_ons.installed.items()
-        # Only a version that starts with a number can be compared.
-        if any(
-            release.version[:1].isdigit()
-            for release in releases_with(zip_of(add_on_id), releases)
-        )
+        if releases_with(zip_of(add_on_id), releases)
     }

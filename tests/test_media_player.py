@@ -266,6 +266,22 @@ async def test_only_a_jump_gives_a_new_position(
     await _until(hass, media_position=122)
 
 
+async def test_add_ons_are_read_with_the_box_and_not_with_the_player(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    await _set_up(hass, entry)
+    await _wait(hass, 6)
+    box.kodi.asked.clear()
+
+    box.kodi.play("film")
+    await _until(hass, state="playing")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert "Addons.GetAddons" not in box.kodi.asked
+
+    await _wait(hass, 61)
+    assert "Addons.GetAddons" in box.kodi.asked
+
+
 @pytest.mark.parametrize("another_reading_comes_first", [False, True])
 async def test_picture_mode_is_read_soon_after_a_film_starts(
     hass: HomeAssistant,

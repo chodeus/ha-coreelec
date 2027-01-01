@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 from http import HTTPStatus
+import logging
 from typing import Any
 
 from aiohttp import ClientTimeout
@@ -36,6 +37,7 @@ from .fake_github import FakeGitHub, zip_release
 
 PLAYER = "update.ugoos_am9_pro_example_player_update"
 SKIN = "update.ugoos_am9_pro_example_skin_update"
+SERVICE = "update.ugoos_am9_pro_example_service_update"
 COUNT = "sensor.ugoos_am9_pro_add_on_updates"
 GPU = "sensor.ugoos_am9_pro_gpu_usage"
 KODI = "media_player.ugoos_am9_pro"
@@ -44,6 +46,25 @@ PROJECT = "example/Player"
 PAGE = f"https://github.com/{PROJECT}"
 NEW = zip_release("v2.1.21", "2026-12-31T04:18:35Z", "script.example-2.1.21.zip")
 OLD = zip_release("v2.1.20", "2026-12-27T09:00:30Z", "script.example-2.1.20.zip")
+# Some projects keep one release for their betas, and change only its file.
+BETA = zip_release(
+    "2.x.x-dev",
+    "2026-12-01T12:00:00Z",
+    "script.example-2.2.0.beta10.zip",
+    prerelease=True,
+)
+RC = zip_release(
+    "v2.2.0-RC1", "2026-12-30T14:04:46Z", "script.example.zip", prerelease=True
+)
+FINAL = zip_release("v2.2.0", "2026-12-30T14:04:46Z", "script.example-2.2.0.zip")
+
+
+def _for_two_kodis(
+    tag: str, published_at: str, version: str, *, prerelease: bool = False
+) -> dict[str, Any]:
+    """Return a release with a file for each of two generations of Kodi."""
+    files = [f"script.example-{version}+{kodi}.1.zip" for kodi in ("leia", "matrix")]
+    return zip_release(tag, published_at, *files, prerelease=prerelease)
 
 
 @pytest.fixture(autouse=True)
@@ -56,11 +77,15 @@ def _in_kodi(box: FakeBox, github: FakeGitHub) -> None:
     github.projects[PROJECT] = [NEW, OLD]
 
 
+async def _load(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
 @pytest.fixture
 async def added(hass: HomeAssistant, entry: MockConfigEntry) -> MockConfigEntry:
     """Return the box, which is loaded and has told its add-ons."""
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await _load(hass, entry)
     return entry
 
 
@@ -198,6 +223,9 @@ async def test_github_that_does_not_answer(
     "files",
     [
         ("script.example.extra-2.1.21.zip",),
+        ("script.example.2-2.1.21.zip",),
+        ("script.example-extra-2.1.21.zip",),
+        ("script.example-extra.zip",),
         ("plugin.script.example-2.1.21.zip",),
         ("script-example-2.1.21.zip",),
         ("script.example-2.1.21.tar.gz",),
@@ -217,11 +245,34 @@ async def test_file_that_is_not_for_an_add_on_on_the_box(
     assert form["errors"] == {"base": "no_zip_file"}
 
 
+@pytest.mark.parametrize(
+    "file",
+    [
+        "script.example.zip",
+        "script.example-main.zip",
+        "script.example-master.zip",
+        "script.example_latest.zip",
+        "script.example_2.1.21.zip",
+        "script.example-v2.1.21.zip",
+        "script.example-v.2.1.21.zip",
+    ],
+)
+async def test_other_names_of_the_file(
+    hass: HomeAssistant, added: MockConfigEntry, github: FakeGitHub, file: str
+) -> None:
+    github.projects[PROJECT] = [zip_release("v2.1.21", "2026-12-31T04:18:35Z", file)]
+
+    await _submit(hass, await _open_form(hass, added))
+
+    assert hass.states.get(PLAYER).attributes["latest_version"] == "2.1.21"
+
+
+@pytest.mark.parametrize("tag", ["nightly", "main.2026.12.31", "extra-2.1.21"])
 async def test_page_without_any_version(
-    hass: HomeAssistant, added: MockConfigEntry, github: FakeGitHub
+    hass: HomeAssistant, added: MockConfigEntry, github: FakeGitHub, tag: str
 ) -> None:
     github.projects[PROJECT] = [
-        zip_release("nightly", "2026-12-31T04:18:35Z", "script.example.zip")
+        zip_release(tag, "2026-12-31T04:18:35Z", "script.example.zip")
     ]
 
     form = await _submit(hass, await _open_form(hass, added))
@@ -230,9 +281,10 @@ async def test_page_without_any_version(
 
 
 async def test_same_page_again(
-    hass: HomeAssistant, added: MockConfigEntry, github: FakeGitHub
+    hass: HomeAssistant, added: MockConfigEntry, box: FakeBox, github: FakeGitHub
 ) -> None:
     await _submit(hass, await _open_form(hass, added))
+    connections = len(box.connections)
 
     github.projects["EXAMPLE/player"] = github.projects[PROJECT]
     result = await _submit(
@@ -243,6 +295,74 @@ async def test_same_page_again(
     assert result["reason"] == "already_configured"
     assert await _text(hass, "abort", "already_configured")
     assert len(added.subentries) == 1
+    # Nothing is new, so the box stayed connected.
+    assert len(box.connections) == connections
+
+
+async def test_add_on_that_is_installed_after_its_page_was_added(
+    hass: HomeAssistant,
+    added: MockConfigEntry,
+    box: FakeBox,
+    github: FakeGitHub,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    files = ("script.example-2.1.21.zip", "service.example-1.0.1.zip")
+    github.projects[PROJECT] = [zip_release("v9", "2026-12-31T04:18:35Z", *files)]
+    await _submit(hass, await _open_form(hass, added))
+    others = {state.entity_id for state in hass.states.async_all()}
+    box.kodi.add_ons["service.example"] = ("Example Service", "1.0.0")
+    await _wait(hass, freezer, timedelta(seconds=61))
+
+    result = await _submit(hass, await _open_form(hass, added))
+
+    assert result["reason"] == "already_configured"
+    (page,) = added.subentries.values()
+    assert page.title == "Example Player, Example Service"
+    shown = {state.entity_id for state in hass.states.async_all()}
+    assert shown - others == {SERVICE}
+    assert others <= shown
+    assert hass.states.get(PLAYER).state == STATE_ON
+    assert hass.states.get(SERVICE).attributes["latest_version"] == "1.0.1"
+
+
+async def test_add_on_whose_id_begins_like_another(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, github: FakeGitHub
+) -> None:
+    box.kodi.add_ons["script.example-tools"] = ("Example Tools", "1.0.0")
+    github.projects[PROJECT] = [
+        zip_release("v3.0.0", "2026-12-31T04:18:35Z", "script.example-tools-3.0.0.zip")
+    ]
+    await _load(hass, entry)
+
+    result = await _submit(hass, await _open_form(hass, entry))
+
+    assert result["title"] == "Example Tools"
+
+
+@pytest.mark.parametrize(
+    ("file", "title"),
+    [
+        ("repository.example.zip", "Example Player"),
+        ("repository.example-1.0.1.zip", "Example Player, Example Repository"),
+    ],
+)
+async def test_repository_next_to_an_add_on(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    github: FakeGitHub,
+    file: str,
+    title: str,
+) -> None:
+    """The release has the version of the add-on, which says nothing about it."""
+    box.kodi.add_ons["repository.example"] = ("Example Repository", "1.0.1")
+    files = ("script.example-2.1.21.zip", file)
+    github.projects[PROJECT] = [zip_release("v2.1.21", "2026-12-31T04:18:35Z", *files)]
+    await _load(hass, entry)
+
+    result = await _submit(hass, await _open_form(hass, entry))
+
+    assert result["title"] == title
 
 
 async def test_add_ons_that_are_not_known_yet(
@@ -252,8 +372,7 @@ async def test_add_ons_that_are_not_known_yet(
     freezer: FrozenDateTimeFactory,
 ) -> None:
     box.kodi.is_on = False
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await _load(hass, entry)
     result = await _open_form(hass, entry)
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "add_ons_unknown"
@@ -292,30 +411,115 @@ async def test_add_ons_that_are_not_known_yet(
             "1.17.13",
             None,
         ),
-        # One file for each generation of Kodi: neither name is right for everyone.
+        *(
+            ([zip_release(tag, "2026-12-26T01:40Z", "script.example.zip")], *versions)
+            for tag in ("V1.17.13", "v.1.17.13", "release-1.17.13")
+            for versions in (("1.17.12", "1.17.13"), ("1.17.13", None))
+        ),
+        # Zeros at the end make no difference, but 10 is not 1.
         (
-            [
-                zip_release(
-                    "v2.0.30",
-                    "2026-10-23T23:20:44Z",
-                    "script.example-2.0.30+leia.1.zip",
-                    "script.example-2.0.30+matrix.1.zip",
-                )
-            ],
-            "2.0.29+matrix.1",
-            "2.0.30",
+            [zip_release("v2.1.0", "2026-12-26T01:40Z", "script.example.zip")],
+            "2.1",
+            None,
+        ),
+        (
+            [zip_release("v9", "2026-12-26T01:40Z", "script.example-2.1.zip")],
+            "2.1.0",
+            None,
+        ),
+        (
+            [zip_release("v9", "2026-12-26T01:40Z", "script.example-2.10.zip")],
+            "2.1.0",
+            "2.10",
+        ),
+        # One file for each generation of Kodi: neither name is right for everyone.
+        *(
+            ([_for_two_kodis(tag, "2026-10-23T23:20:44Z", "2.0.30")], *versions)
+            for tag in ("v2.0.30", "release-2.0.30")
+            for versions in (("2.0.29+matrix.1", "2.0.30"), ("2.0.30+matrix.1", None))
+        ),
+        *(
+            ([_for_two_kodis(tag, "2026-10-23T23:20:44Z", "2.0.30")], *versions)
+            for tag in ("nightly", "2.x.x-dev", "v77")
+            for versions in (
+                ("2.0.29+matrix.1", "2.0.30+leia.1"),
+                ("2.0.30+matrix.1", None),
+            )
         ),
         (
             [
-                zip_release(
-                    "v2.0.30",
-                    "2026-10-23T23:20:44Z",
-                    "script.example-2.0.30+leia.1.zip",
-                    "script.example-2.0.30+matrix.1.zip",
+                _for_two_kodis(
+                    f"v8.0.0-beta{number}",
+                    f"2026-12-{number}T14:04:46Z",
+                    f"8.0.0.beta{number}",
+                    prerelease=True,
                 )
+                for number in (21, 20)
+            ],
+            "8.0.0~beta20+matrix.1",
+            "8.0.0-beta21",
+        ),
+        (
+            [
+                _for_two_kodis("v8.0.0", "2026-12-30T14:04:46Z", "8.0.0"),
+                _for_two_kodis(
+                    "v8.0.0-beta20",
+                    "2026-12-20T14:04:46Z",
+                    "8.0.0.beta20",
+                    prerelease=True,
+                ),
+            ],
+            "8.0.0~beta20+matrix.1",
+            "8.0.0",
+        ),
+        # A second build of the same number, with its own files.
+        (
+            [
+                zip_release(
+                    "v2.0.30-2",
+                    "2026-12-30T14:04:46Z",
+                    "script.example-2.0.30+leia.2.zip",
+                    "script.example-2.0.30+matrix.2.zip",
+                ),
+                _for_two_kodis("v2.0.30", "2026-12-20T14:04:46Z", "2.0.30"),
             ],
             "2.0.30+matrix.1",
-            None,
+            "2.0.30-2",
+        ),
+        # The beta that is installed is not on the page any more.
+        ([BETA, OLD], "2.2.0~beta", "2.2.0.beta10"),
+        ([BETA, OLD], "2.2.0~alpha11", "2.2.0.beta10"),
+        ([BETA, OLD], "2.2.0~beta9", "2.2.0.beta10"),
+        ([BETA, OLD], "2.2.0~beta10", None),
+        ([BETA, OLD], "2.2.0~beta11", None),
+        ([BETA, OLD], "2.2.0~rc1", None),
+        ([BETA, OLD], "2.2.0", None),
+        ([RC], "2.2.0~beta9", "2.2.0-RC1"),
+        ([RC], "2.2.0~rc2", None),
+        ([RC], "2.2.0+source.1", None),
+        ([FINAL, BETA], "2.2.0~beta9", "2.2.0"),
+        ([FINAL, BETA], "2.2.0~rc2", "2.2.0"),
+        # A beta that is on the page, in spite of how its file is named.
+        (
+            [
+                zip_release(
+                    "v2.3.0-beta1",
+                    "2026-12-30T14:04:46Z",
+                    "script.example-2.3.0.beta1.zip",
+                    prerelease=True,
+                ),
+                zip_release(
+                    "v2.2.0", "2026-12-25T14:04:46Z", "script.example-2.2.0.zip"
+                ),
+                zip_release(
+                    "v2.2.0-beta.2",
+                    "2026-12-20T14:04:46Z",
+                    "script.example-2.2.0Beta2.zip",
+                    prerelease=True,
+                ),
+            ],
+            "2.2.0~beta2",
+            "2.3.0.beta1",
         ),
         # GitHub turned the ~ of these versions into a dot.
         (
@@ -369,8 +573,7 @@ async def test_which_release_is_an_update(
 ) -> None:
     github.projects[PROJECT] = releases
     box.kodi.add_ons["script.example"] = ("Example Player", installed)
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await _load(hass, entry)
 
     await _submit(hass, await _open_form(hass, entry))
 
@@ -523,8 +726,7 @@ async def test_kodi_that_does_not_tell_its_add_ons(
     freezer: FrozenDateTimeFactory,
 ) -> None:
     box.kodi.refuses = {"Addons.GetAddons"}
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await _load(hass, entry)
     connected = list(box.kodi.clients)
 
     box.kodi.play("film")
@@ -534,6 +736,29 @@ async def test_kodi_that_does_not_tell_its_add_ons(
     assert len(connected) == 1
     assert box.kodi.clients == connected
     assert (await _open_form(hass, entry))["reason"] == "add_ons_unknown"
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["Addons.GetAddons", "Settings.GetSettingValue", "XBMC.GetInfoLabels"],
+)
+async def test_kodi_that_answers_with_nothing_while_it_quits(
+    hass: HomeAssistant,
+    added: MockConfigEntry,
+    box: FakeBox,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    question: str,
+) -> None:
+    await _submit(hass, await _open_form(hass, added))
+    box.kodi.ignores = {question}
+    box.kodi.add_ons.clear()
+
+    notice = await _wait(hass, freezer, timedelta(seconds=61))
+
+    assert question in box.kodi.asked
+    assert notice.state == STATE_ON
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
 
 
 async def test_number_of_updates_in_kodi(

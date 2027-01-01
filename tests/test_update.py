@@ -60,6 +60,17 @@ DAYS = [
     release("22.0-Example_20261228.2", "2026-12-28T21:09:18Z"),
     release("22.0-Example_20261228", "2026-12-28T09:41:02Z"),
 ]
+# Nobody has done this yet: two files for the same type of box.
+TWO_FILES = [
+    BUILDS[0]
+    | {
+        "tag_name": "22.0-Piers",
+        "assets": [
+            {"name": f"CoreELEC-{ARM64}-22.0-Piers-{word}_20261231102731.tar"}
+            for word in ("example", "other")
+        ],
+    }
+]
 MANY = [
     release(f"21.0-Omega_{number}", "2026-12-01T12:00:00Z", kind=ARM)
     for number in range(40)
@@ -188,6 +199,13 @@ async def test_newer_system(
         (
             BUILDS,
             "22.0-Piers-example_20261231102731",
+            "2026-12-31T16:30Z",
+            ARM64,
+            None,
+        ),
+        (
+            TWO_FILES,
+            "22.0-Piers-own_20261231102731",
             "2026-12-31T16:30Z",
             ARM64,
             None,

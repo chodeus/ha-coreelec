@@ -70,6 +70,7 @@ class CoreElecCoordinator(DataUpdateCoordinator[Reading]):
     def _async_refresh_finished(self) -> None:
         """Look at Kodi too, also after a reading that failed."""
         self.kodi.async_read()
+        self.kodi.async_read_add_ons()
 
     @override
     async def async_shutdown(self) -> None:
@@ -146,6 +147,16 @@ class Kodi:
         )
 
     @callback
+    def async_read_add_ons(self) -> None:
+        """Read the add-ons, next to what Kodi plays, if there is a session."""
+        if self._session is not None:
+            self._box.config_entry.async_create_background_task(
+                self._box.hass,
+                self._async_read_add_ons(self._session),
+                f"{self._box.name} - add-ons",
+            )
+
+    @callback
     def async_expect_start(self) -> None:
         """Look for Kodi often again, because the box has just started."""
         self._looks = 0
@@ -171,7 +182,6 @@ class Kodi:
                 if self._session is None:
                     self._async_look_again()
                     return
-                await self._async_read_add_ons(self._session)
             self._looks = 0
         finally:
             self._reading = False
@@ -183,6 +193,7 @@ class Kodi:
                 session = KodiSession(self._async_announced, self._async_lost)
                 await self._box.client.async_connect_kodi(session)
                 self._session = session
+                self.async_read_add_ons()
             return await async_get_playback(self._session.async_request)
         except KodiOffError:
             return Playback(state=MediaPlayerState.OFF)

@@ -27,18 +27,29 @@ RETRY: Final = timedelta(hours=1)
 
 # Some builders have only this number in both the version and the name of the file.
 BUILD_NUMBER: Final = re.compile(r"\d{8,}")
+# A tag that is a version, such as v1.2.0 or release-1.2.0.
+VERSION_TAG: Final = re.compile(r"(?:v|release)?[\W_]*(\d.*)", re.IGNORECASE)
+# How add-ons mark a version that is not finished, such as 1.2.0~beta3.
+UNFINISHED: Final = re.compile(r"(?<![a-z])(alpha|beta|rc)[\W_]?(\d*)", re.IGNORECASE)
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
 class Release:
     """One release of a project, and the names of its files."""
 
-    version: str
+    tag: str
     files: tuple[str, ...]
     is_prerelease: bool
     published_at: datetime
     url: str
     notes: str
+    # Of its files for one box or add-on, see releases_with.
+    versions: tuple[str, ...] = ()
+
+    @property
+    def version(self) -> str:
+        """Return the version to show."""
+        return self.versions[0]
 
 
 class ReleaseCoordinator(DataUpdateCoordinator[list[Release]]):
@@ -74,16 +85,12 @@ def github_project(address: str) -> str | None:
 
 
 def releases_with(file: re.Pattern[str], releases: list[Release]) -> list[Release]:
-    """Return the releases that have such a file, with the version in its name."""
-    found = []
-    for release in releases:
-        versions = [name[1] for name in map(file.fullmatch, release.files) if name]
-        if versions:
-            # No version in the name, or one file for each generation of Kodi.
-            tag = release.version.removeprefix("v")
-            version = versions[0] if len(versions) == 1 else None
-            found.append(replace(release, version=version or tag))
-    return found
+    """Return the releases that have such a file and a version, with that version."""
+    return [
+        replace(release, versions=versions)
+        for release in releases
+        if (versions := _versions(file, release))
+    ]
 
 
 def find_update(
@@ -98,17 +105,22 @@ def find_update(
     dates = [one.published_at for one in mine]
     if built_at is not None:
         dates.append(built_at)
-    # Of an equal number, only a date tells which one is newer.
     since = max(dates, default=None)
+
+    def _is_newer(one: Release) -> bool:
+        if _line(one.version) != _line(version):
+            return True
+        # Of an equal number, a date tells more than the name.
+        if since is not None:
+            return one.published_at >= since
+        return _stage(one.version) > _stage(version)
+
     newer = [
         one
         for one in in_line
         if one not in mine
         and (takes_prereleases or not one.is_prerelease)
-        and (
-            _line(one.version) > _line(version)
-            or (since is not None and one.published_at >= since)
-        )
+        and _is_newer(one)
     ]
     return max(newer, key=lambda one: one.published_at, default=None)
 
@@ -125,7 +137,7 @@ async def async_get_releases(hass: HomeAssistant, project: str) -> list[Release]
         answer = await response.json()
     return [
         Release(
-            version=release["tag_name"],
+            tag=release["tag_name"],
             files=tuple(file["name"] for file in release["assets"]),
             is_prerelease=release["prerelease"],
             published_at=datetime.fromisoformat(release["published_at"]),
@@ -136,21 +148,42 @@ async def async_get_releases(hass: HomeAssistant, project: str) -> list[Release]
     ]
 
 
+def _versions(file: re.Pattern[str], release: Release) -> tuple[str, ...]:
+    """Return what a release calls such a file; the first version is the one to show."""
+    names = [name[1] for name in map(file.fullmatch, release.files) if name]
+    versions = tuple(version for version in names if version)
+    tag = VERSION_TAG.match(release.tag)
+    if names and tag and not versions:
+        return (tag[1],)
+    if tag and len(set(versions)) > 1 and _line(tag[1]) == _line(versions[0]):
+        # One file for each generation of Kodi: no name is right for everyone.
+        return (tag[1], *versions)
+    return versions
+
+
 def _releases_of(version: str, releases: list[Release]) -> list[Release]:
     """Return the releases that are this version."""
-    same = [one for one in releases if _parts(one.version) == _parts(version)]
+    parts = _parts(version)
+    same = [one for one in releases if parts in map(_parts, one.versions)]
     number = BUILD_NUMBER.search(version)
     if same or number is None:
         return same
-    return [one for one in releases if number[0] in one.version]
+    return [one for one in releases if any(number[0] in name for name in one.versions)]
 
 
 def _parts(version: str) -> list[str]:
     """Return a version without its signs: GitHub changes a ~ in the name of a file."""
-    return re.findall(r"[^\W_]+", version)
+    return re.findall(r"\d+|[^\W\d_]+", version.lower())
 
 
 def _line(version: str) -> tuple[int, ...]:
-    """Return the number that a version starts with: (22, 0) of "22.0-Piers_rc2"."""
-    start = re.match(r"[\d.]*", version)
-    return tuple(map(int, re.findall(r"\d+", start[0] if start else "")))
+    """Return the number that a version starts with: (21, 3) of "21.3.0-Omega_rc2"."""
+    start = re.split(r"(?:\.0*)*(?:[^\d.]|$)", version, maxsplit=1)[0]
+    return tuple(map(int, re.findall(r"\d+", start)))
+
+
+def _stage(version: str) -> tuple[str, int]:
+    """Return how finished a version is, so that an rc is more than a beta."""
+    # The order of the alphabet is the right one: alpha, beta, rc, release.
+    found = UNFINISHED.search(version)
+    return (found[1].lower(), int(found[2] or 0)) if found else ("release", 0)

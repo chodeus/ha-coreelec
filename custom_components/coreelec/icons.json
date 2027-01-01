@@ -10,6 +10,7 @@
       "up": { "default": "mdi:chevron-up" }
     },
     "sensor": {
+      "add_on_updates": { "default": "mdi:puzzle" },
       "audio_format": { "default": "mdi:surround-sound" },
       "cable_speed": { "default": "mdi:ethernet" },
       "cpu_usage": { "default": "mdi:cpu-64-bit" },
