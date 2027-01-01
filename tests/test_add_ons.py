@@ -217,7 +217,8 @@ async def test_form_says_what_is_wrong_and_can_be_sent_again(
     form = await _submit(hass, await _open_form(hass, added), page)
     assert form["type"] is FlowResultType.FORM
     assert form["errors"] == {"base": error}
-    assert await _text(hass, "error", error)
+    text = await _text(hass, "error", error)
+    assert text
 
     for name, value in works.items():
         setattr(github, name, value)
@@ -313,7 +314,8 @@ async def test_same_page_again(
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
-    assert await _text(hass, "abort", "already_configured")
+    text = await _text(hass, "abort", "already_configured")
+    assert text
     assert len(added.subentries) == 1
     # Nothing is new, so the box stayed connected.
     assert len(box.connections) == connections
@@ -407,7 +409,8 @@ async def test_add_ons_that_are_not_known_yet(
     result = await _open_form(hass, entry)
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "add_ons_unknown"
-    assert await _text(hass, "abort", "add_ons_unknown")
+    text = await _text(hass, "abort", "add_ons_unknown")
+    assert text
 
     box.kodi.start()
     await _wait(hass, freezer, timedelta(seconds=61))
@@ -796,7 +799,8 @@ async def test_kodi_that_does_not_tell_its_add_ons(
     assert hass.states.get(KODI).attributes["media_title"] == "Test Movie"
     assert len(connected) == 1
     assert box.kodi.clients == connected
-    assert (await _open_form(hass, entry))["reason"] == "add_ons_unknown"
+    result = await _open_form(hass, entry)
+    assert result["reason"] == "add_ons_unknown"
 
 
 @pytest.mark.parametrize(
