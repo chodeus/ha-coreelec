@@ -264,6 +264,7 @@ async def test_sensor_appears_with_its_first_value(
 ) -> None:
     box.output = without(OUTPUT, source)
     await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert "memory_usage" in _shown(hass)
     assert sensor not in _shown(hass)
 

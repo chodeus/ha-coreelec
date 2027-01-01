@@ -11,6 +11,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
     EntityCategory,
     UnitOfDataRate,
@@ -213,6 +214,9 @@ async def async_setup_entry(
 
     @callback
     def _create() -> None:
+        if entry.state is ConfigEntryState.UNLOAD_IN_PROGRESS:
+            # Added now, a sensor would outlive the reload with its first value.
+            return
         # One that the user already has stays, also while it has no value.
         ready = [
             sensor

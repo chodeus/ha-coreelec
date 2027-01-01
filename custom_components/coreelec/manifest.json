@@ -1,19 +1,28 @@
 {
   "domain": "coreelec",
   "name": "CoreELEC",
-  "codeowners": ["@chodeus"],
+  "codeowners": [
+    "@chodeus"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/chodeus/ha-coreelec",
   "integration_type": "device",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/chodeus/ha-coreelec/issues",
-  "loggers": ["asyncssh"],
-  "requirements": ["asyncssh>=2.24.0"],
+  "loggers": [
+    "asyncssh"
+  ],
+  "requirements": [
+    "asyncssh>=2.24.0"
+  ],
   "version": "0.1.0",
   "zeroconf": [
     {
       "type": "_sftp-ssh._tcp.local.",
-      "properties": { "path": "/storage", "u": "root" }
+      "properties": {
+        "path": "/storage",
+        "u": "root"
+      }
     }
   ]
 }
