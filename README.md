@@ -71,7 +71,7 @@ Video format and Audio format change together with the player. Only Kodi 22 tell
 
 Home Assistant reads the other sensors once a minute. CPU usage and network speed need two readings, so after the first one, and after a restart of the box, the next one follows within seconds.
 
-A sensor appears once the box has given a value for it. A box that has never had swap or a network cable gets no sensor for it.
+The other sensors appear once the box has given a value for them. A box that has never had swap or a network cable gets no sensor for it.
 
 ## Buttons
 
