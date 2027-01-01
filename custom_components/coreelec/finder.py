@@ -1,0 +1,233 @@
+"""Finds the GitHub pages that the add-ons from a zip file came from."""
+
+from collections.abc import Awaitable, Callable, Iterable, Mapping
+from dataclasses import dataclass
+from typing import Any, Final, TypedDict
+
+from aiohttp import ClientError
+
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.util import dt as dt_util
+
+from .add_ons import AddOn, zip_of
+from .client import CoreElecError
+from .const import ADD_ON, CONF_ADD_ONS, CONF_PAGES, LOGGER
+from .coordinator import CoreElecConfigEntry
+from .releases import (
+    INTERVAL,
+    RETRY,
+    async_get_copies,
+    async_get_namesakes,
+    async_get_releases,
+    github_project,
+    has_version,
+)
+
+# Runs as root on the box: it stays one constant that only reads. Kodi keeps no origin
+# for an add-on from a zip file. Its database comes last, so that an error there counts.
+COMMAND: Final = """\
+grep -HosE "<(source|website)>[^<]*" /storage/.kodi/addons/*/addon.xml
+sqlite3 -readonly -cmd ".timeout 5000" \\
+"$(ls /storage/.kodi/userdata/Database/Addons*.db | tail -n 1)" \\
+"SELECT addonID FROM installed WHERE origin = ''"
+"""
+
+# GitHub answers 60 questions an hour. After this many, the other add-ons have to wait.
+SHARE: Final = 20
+# This many projects with the same name are asked, and this many copies.
+MOST: Final = 10
+
+
+class Page(TypedDict):
+    """What is known about an add-on, as the config entry keeps it."""
+
+    name: str
+    version: str
+    project: str | None
+    # When no page had this version, or None if the project has it.
+    in_vain_at: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class FoundPage:
+    """The name of an add-on, and the project to follow for it."""
+
+    name: str
+    project: str
+
+
+def found_pages(entry: CoreElecConfigEntry) -> dict[str, FoundPage]:
+    """Return the pages that were found, without add-ons whose page the user entered."""
+    entered = _entered_by_hand(entry)
+    return {
+        add_on_id: FoundPage(page["name"], page["project"])
+        for add_on_id, page in entry.data.get(CONF_PAGES, {}).items()
+        if page["project"] and add_on_id not in entered
+    }
+
+
+class PageFinder:
+    """Looks for pages when the add-ons on a box change, and twice a day."""
+
+    def __init__(self, hass: HomeAssistant, entry: CoreElecConfigEntry) -> None:
+        """Belong to the box of this entry."""
+        self._hass = hass
+        self._entry = entry
+        self._box = entry.runtime_data
+        self._is_looking = False
+        self._next_look = dt_util.utcnow()
+        # The add-ons at the last look; None if that one left something for the next.
+        self._seen: Mapping[str, AddOn] | None = None
+        self._failed_at: dict[str, float] = {}
+
+    @callback
+    def async_look(self) -> None:
+        """Look for pages, if there can be something new."""
+        add_ons = self._box.kodi.add_ons
+        if self._is_looking or add_ons is None or not self._box.last_update_success:
+            return
+        entered = _entered_by_hand(self._entry)
+        installed = {
+            add_on_id: add_on
+            for add_on_id, add_on in add_ons.installed.items()
+            if add_on_id not in entered
+        }
+        now = dt_util.utcnow()
+        if now < self._next_look and self._seen in (None, installed):
+            return
+        self._is_looking = True
+        self._seen, self._next_look = None, now + RETRY
+        self._entry.async_create_background_task(
+            self._hass, self._async_look(installed), f"{self._box.name} - pages"
+        )
+
+    async def _async_look(self, installed: Mapping[str, AddOn]) -> None:
+        try:
+            await self._async_find(installed)
+            self._seen, self._next_look = installed, dt_util.utcnow() + INTERVAL
+        except _LaterError as err:
+            LOGGER.debug("Pages for %s are looked for later: %s", self._box.name, err)
+        finally:
+            self._is_looking = False
+
+    async def _async_find(self, installed: Mapping[str, AddOn]) -> None:
+        """Find the page of each add-on that has none yet for its version."""
+        try:
+            named = _parse(await self._box.client.async_run(COMMAND))
+        except CoreElecError as err:
+            raise _LaterError(err) from err
+        from_zip = [add_on_id for add_on_id in named if add_on_id in installed]
+        known: Mapping[str, Page] = self._entry.data.get(CONF_PAGES, {})
+        pages = {key: page for key, page in known.items() if key in from_zip}
+        self._async_save(pages)
+        search = _Search(self._hass)
+        # The one that failed last comes last, so that it cannot hold up the others.
+        for add_on_id in sorted(from_zip, key=lambda one: self._failed_at.get(one, 0)):
+            page, add_on = pages.get(add_on_id), installed[add_on_id]
+            if page and not _is_due(page, add_on.version):
+                continue
+            old = page["project"] if page else None
+            try:
+                new = await search.async_find(
+                    add_on_id, add_on.version, [old, *named[add_on_id]]
+                )
+            except (ClientError, TimeoutError) as err:
+                self._failed_at[add_on_id] = dt_util.utcnow().timestamp()
+                raise _LaterError(f"{add_on_id}: {err!r}") from err
+            pages[add_on_id] = Page(
+                name=add_on.name,
+                version=add_on.version,
+                # No page has a test build, but the old one will have what comes next.
+                project=new or old,
+                in_vain_at=None if new else dt_util.utcnow().timestamp(),
+            )
+            self._async_save(pages)
+
+    @callback
+    def _async_save(self, pages: Mapping[str, Page]) -> None:
+        if pages != self._entry.data.get(CONF_PAGES, {}):
+            self._hass.config_entries.async_update_entry(
+                self._entry, data={**self._entry.data, CONF_PAGES: dict(pages)}
+            )
+
+
+class _LaterError(Exception):
+    """Something has to wait for the next look."""
+
+
+class _Search:
+    """One look at GitHub, which never gets the same question twice."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._hass = hass
+        self._answers: dict[tuple[object, str], list[Any]] = {}
+
+    async def async_find(
+        self, add_on_id: str, version: str, named: Iterable[str | None]
+    ) -> str | None:
+        """Return the project that has this version of an add-on."""
+        if len(self._answers) >= SHARE:
+            raise _LaterError("GitHub was asked enough for this hour")
+        file = zip_of(add_on_id)
+
+        async def _async_has(project: str, *, exactly: bool) -> bool:
+            releases = await self._async_ask(async_get_releases, project)
+            return has_version(file, releases, version, exactly=exactly)
+
+        originals = list(dict.fromkeys(filter(None, named)))
+        for project in originals:
+            if await _async_has(project, exactly=False):
+                return project
+        # The add-on does not name these, so the version must be the same, and only one
+        # may have it.
+        namesakes = await self._async_ask(async_get_namesakes, add_on_id)
+        found = [one for one in namesakes[:MOST] if await _async_has(one, exactly=True)]
+        if not found:
+            copies = [
+                copy
+                for project in originals
+                for copy in await self._async_ask(async_get_copies, project)
+            ]
+            found = [
+                one
+                for one in list(dict.fromkeys(copies))[:MOST]
+                if await _async_has(one, exactly=True)
+            ]
+        return found[0] if len(found) == 1 else None
+
+    async def _async_ask[T](
+        self, question: Callable[[HomeAssistant, str], Awaitable[list[T]]], about: str
+    ) -> list[T]:
+        key = (question, about)
+        if key not in self._answers:
+            self._answers[key] = await question(self._hass, about)
+        return self._answers[key]
+
+
+def _entered_by_hand(entry: CoreElecConfigEntry) -> set[str]:
+    """Return the add-ons whose page the user entered."""
+    pages = entry.get_subentries_of_type(ADD_ON)
+    return {add_on_id for page in pages for add_on_id in page.data[CONF_ADD_ONS]}
+
+
+def _parse(output: str) -> dict[str, list[str]]:
+    """Return the add-ons from a zip file, and the projects that each one names."""
+    from_zip = []
+    named: dict[str, list[str]] = {}
+    for line in output.splitlines():
+        if not line.startswith("/"):
+            from_zip.append(line)
+            continue
+        path, _, text = line.partition(":")
+        if project := github_project(text.partition(">")[2].strip()):
+            named.setdefault(path.split("/")[-2], []).append(project)
+    return {add_on_id: named.get(add_on_id, []) for add_on_id in from_zip}
+
+
+def _is_due(page: Page, version: str) -> bool:
+    """Tell if an add-on must be looked for again."""
+    if page["version"] != version:
+        return True
+    now = dt_util.utcnow().timestamp()
+    at = page["in_vain_at"]
+    return at is not None and now - at >= INTERVAL.total_seconds()

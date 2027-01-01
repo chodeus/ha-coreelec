@@ -169,7 +169,7 @@ async def test_player_follows_kodi_at_once(
     box.kodi.end()
     await _until(hass, state="idle")
     assert _shown(hass) == {"state": "idle"}
-    assert len(box.commands) == 1
+    assert box.readings == 1
 
 
 async def test_formats_follow_the_player(
@@ -361,14 +361,14 @@ async def test_kodi_that_stays_off_is_looked_for_once_a_minute(
     for _ in range(20):
         await _wait(hass, 6)
     assert _shown(hass) == {"state": "off"}
-    assert len(box.commands) == 13
+    assert box.readings == 13
 
     box.kodi.start()
     await _wait(hass, 61)
     assert _shown(hass) == {"state": "idle"}
-    assert len(box.commands) == 14
+    assert box.readings == 14
     await _wait(hass, 61)
-    assert len(box.commands) == (15 if is_polled else 14)
+    assert box.readings == (15 if is_polled else 14)
 
     box.kodi.quit()
     await _until(hass, state="off")

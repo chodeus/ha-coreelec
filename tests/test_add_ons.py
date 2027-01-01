@@ -199,6 +199,7 @@ async def test_other_ways_to_write_the_address(
         ("https://github.com/example", {}, "not_github"),
         (PAGE, {"projects": {}}, "no_zip_file"),
         (PAGE, {"projects": {PROJECT: []}}, "no_zip_file"),
+        (PAGE, {"status": HTTPStatus.UNAVAILABLE_FOR_LEGAL_REASONS}, "no_zip_file"),
         (PAGE, {"status": HTTPStatus.FORBIDDEN}, "no_answer"),
         (PAGE, {"status": HTTPStatus.BAD_GATEWAY}, "no_answer"),
     ],

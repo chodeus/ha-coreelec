@@ -6,6 +6,8 @@ from typing import override
 
 import asyncssh
 
+from custom_components.coreelec import finder, probe
+
 from .fake_kodi import FakeKodi
 
 # What a Ugoos AM9 Pro printed for COMMAND; its addresses and IDs are replaced.
@@ -83,6 +85,9 @@ class FakeBox:
     def __init__(self, disk: Path) -> None:
         self.disk = disk
         self.output = OUTPUT
+        # What it prints for COMMAND in finder.py, and the status after that.
+        self.origins = ""
+        self.origins_status = 0
         self.kodi = FakeKodi()
         self.password = "Qm4-correct"
         self.status = 0
@@ -97,6 +102,11 @@ class FakeBox:
         self._stuck: list[asyncssh.SSHServerConnection] = []
         self._switched_off = asyncio.Event()
         self.reinstall()
+
+    @property
+    def readings(self) -> int:
+        """Return how often Home Assistant has read the box."""
+        return self.commands.count(probe.COMMAND)
 
     def reinstall(self) -> None:
         """Give the box new SSH host keys, from its next start."""
@@ -169,6 +179,10 @@ class FakeBox:
             return
         if self.kills_commands:
             process.exit_with_signal("TERM")
+            return
+        if process.command == finder.COMMAND:
+            process.stdout.write(self.origins)
+            process.exit(self.origins_status)
             return
         process.stdout.write(self.output)
         process.exit(self.status)
