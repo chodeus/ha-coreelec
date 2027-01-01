@@ -103,6 +103,9 @@ async def test_all_sensors(
         "temperature": ("39.3", "°C"),
         "picture_output": ("2160p60hz", None),
         "hdr_type": ("sdr", None),
+        "color_format": ("ycbcr_444", None),
+        "color_depth": ("8", "bit"),
+        "internal_storage_wear": ("10", "%"),
         "running_services": ("25", None),
         "failed_services": ("0", None),
         "last_kodi_crash": ("2026-12-29T00:47:43+00:00", None),
@@ -214,6 +217,45 @@ async def test_hdr_type_in_words(
 
 
 @pytest.mark.parametrize(
+    ("number", "text"),
+    [("0", "RGB"), ("1", "YCbCr 4:2:2"), ("2", "YCbCr 4:4:4"), ("3", "YCbCr 4:2:0")],
+)
+async def test_color_format_in_words(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, number: str, text: str
+) -> None:
+    box.output = with_line(OUTPUT, "/sys/class/amhdmitx/amhdmitx0/cs", number)
+
+    await hass.config_entries.async_setup(entry.entry_id)
+
+    state = _shown(hass)["color_format"][0]
+    shown = async_translate_state(
+        hass, state, "sensor", DOMAIN, translation_key="color_format", device_class=None
+    )
+    assert shown == text
+
+
+async def test_failed_services_are_named(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    failed = hass.states.get(f"{PREFIX}failed_services")
+    assert (failed.state, failed.attributes["services"]) == ("0", [])
+
+    box.output = (
+        OUTPUT
+        + "service:smbd.service loaded failed failed Samba SMB Daemon\n"
+        + "service:kodi.service loaded failed failed Kodi Media Center\n"
+    )
+    await _wait(hass)
+
+    failed = hass.states.get(f"{PREFIX}failed_services")
+    assert failed.state == "2"
+    assert failed.attributes["services"] == ["smbd.service", "kodi.service"]
+    assert "services" not in hass.states.get(f"{PREFIX}running_services").attributes
+
+
+@pytest.mark.parametrize(
     ("what", "video", "audio"),
     [
         ("film", "480p H.264", "Dolby Digital stereo"),
@@ -275,6 +317,8 @@ async def test_swap_sensor_only_with_swap(
         ("/sys/class/net/eth0/speed", "network_cable_speed"),
         ("/sys/class/display/", "picture_output"),
         ("/sys/class/amhdmitx/", "hdr_type"),
+        ("/sys/class/amhdmitx/", "color_depth"),
+        ("/sys/block/", "internal_storage_wear"),
         ("crash:", "last_kodi_crash"),
     ],
 )

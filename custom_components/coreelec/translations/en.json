@@ -127,8 +127,21 @@
         "state": { "not_playing": "Not playing" }
       },
       "cable_speed": { "name": "Network cable speed" },
+      "color_depth": { "name": "Color depth" },
+      "color_format": {
+        "name": "Color format",
+        "state": {
+          "rgb": "RGB",
+          "ycbcr_420": "YCbCr 4:2:0",
+          "ycbcr_422": "YCbCr 4:2:2",
+          "ycbcr_444": "YCbCr 4:4:4"
+        }
+      },
       "cpu_usage": { "name": "CPU usage" },
-      "failed_services": { "name": "Failed services" },
+      "failed_services": {
+        "name": "Failed services",
+        "state_attributes": { "services": { "name": "Services" } }
+      },
       "gpu_usage": { "name": "GPU usage" },
       "hdr_type": {
         "name": "HDR type",
@@ -152,6 +165,7 @@
       "picture_mode": { "name": "Picture output" },
       "running_services": { "name": "Running services" },
       "storage_usage": { "name": "Storage usage" },
+      "storage_wear": { "name": "Internal storage wear" },
       "swap_usage": { "name": "Swap usage" },
       "version": { "name": "System version" },
       "video_format": {

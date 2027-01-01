@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import override
+from typing import Any, override
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -15,6 +15,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
     EntityCategory,
     UnitOfDataRate,
+    UnitOfInformation,
     UnitOfRatio,
     UnitOfTemperature,
 )
@@ -26,7 +27,7 @@ from homeassistant.helpers.typing import StateType
 from .coordinator import CoreElecConfigEntry
 from .entity import CoreElecEntity, KodiEntity
 from .playback import Playback
-from .probe import HDR_TYPES, Reading
+from .probe import COLOR_FORMATS, HDR_TYPES, Reading
 
 PARALLEL_UPDATES = 0
 
@@ -36,6 +37,8 @@ class CoreElecSensorDescription(SensorEntityDescription):
     """A sensor and its value in a reading."""
 
     value_fn: Callable[[Reading], StateType | datetime]
+    # What the sensor shows next to its value, if anything.
+    more_fn: Callable[[Reading], dict[str, Any]] | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -155,6 +158,26 @@ SENSORS = (
         value_fn=lambda reading: reading.hdr_type,
     ),
     CoreElecSensorDescription(
+        key="color_format",
+        translation_key="color_format",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(COLOR_FORMATS.values()),
+        value_fn=lambda reading: reading.color_format,
+    ),
+    CoreElecSensorDescription(
+        key="color_depth",
+        translation_key="color_depth",
+        native_unit_of_measurement=UnitOfInformation.BITS,
+        value_fn=lambda reading: reading.color_depth,
+    ),
+    CoreElecSensorDescription(
+        key="storage_wear",
+        translation_key="storage_wear",
+        native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda reading: reading.storage_wear,
+    ),
+    CoreElecSensorDescription(
         key="running_services",
         translation_key="running_services",
         state_class=SensorStateClass.MEASUREMENT,
@@ -165,6 +188,7 @@ SENSORS = (
         translation_key="failed_services",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda reading: reading.failed_services,
+        more_fn=lambda reading: {"services": list(reading.failed_service_names)},
     ),
     CoreElecSensorDescription(
         key="last_crash",
@@ -252,6 +276,13 @@ class CoreElecSensor(CoreElecEntity, SensorEntity):
     def native_value(self) -> StateType | datetime:
         """Return the value from the latest reading."""
         return self.entity_description.value_fn(self.coordinator.data)
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return what the sensor shows next to its value, if anything."""
+        more_fn = self.entity_description.more_fn
+        return more_fn(self.coordinator.data) if more_fn else None
 
 
 class AddOnUpdates(CoreElecEntity, SensorEntity):
