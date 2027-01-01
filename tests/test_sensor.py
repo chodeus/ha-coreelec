@@ -74,7 +74,7 @@ async def test_icons(hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox) 
         for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
         if entity.domain in {"button", "sensor"}
         and entity.original_device_class is None
-        and entity.translation_key not in icons[entity.domain]
+        and not icons[entity.domain].get(entity.translation_key, {}).get("default")
     ]
 
     assert "sensor.ugoos_am9_pro_add_on_updates" in registry.entities
