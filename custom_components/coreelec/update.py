@@ -72,8 +72,10 @@ class SystemUpdate(CoreElecEntity, UpdateEntity):
         """Compare this box with these releases."""
         super().__init__(coordinator, SYSTEM)
         self._project = releases
+        # CoreELEC lets a box change from 32-bit programs (.arm) to 64-bit (.aarch64).
+        box_type = build.kind.partition(".")[0]
         self._file = re.compile(
-            re.escape(f"{build.system}-{build.kind}-") + r"(.+)\.tar"
+            re.escape(f"{build.system}-{box_type}.") + r"\w+-(.+)\.tar"
         )
         self._built_at = build.at
         self._attr_title = build.system

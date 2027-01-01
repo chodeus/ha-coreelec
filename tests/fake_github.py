@@ -54,4 +54,5 @@ class FakeGitHub:
             return web.json_response({"message": "No"}, status=self.status)
         if project not in self.projects:
             return web.json_response({"message": "Not Found"}, status=404)
-        return web.json_response(self.projects[project])
+        count = min(int(request.query.get("per_page", 30)), 100)
+        return web.json_response(self.projects[project][:count])

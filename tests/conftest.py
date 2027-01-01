@@ -34,7 +34,8 @@ async def github(
     """Return the GitHub that is asked in this test; it has no projects yet."""
     github = FakeGitHub()
     server = await aiohttp_server(github.app, access_log=None)
-    address = f"{server.make_url('/repos/')}{{}}/releases"
+    host = str(server.make_url("/")).removesuffix("/")
+    address = releases.RELEASES.replace("https://api.github.com", host)
     monkeypatch.setattr(releases, "RELEASES", address)
     return github
 

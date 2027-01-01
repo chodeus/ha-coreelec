@@ -35,6 +35,7 @@ OFFICIAL = "CoreELEC/CoreELEC"
 CUSTOM = "example/CoreELEC"
 ARM = "Amlogic-ng.arm"
 ARM64 = "Amlogic-no.aarch64"
+OLD_ARM = "Amlogic-ne.arm"
 
 RC2 = release("22.0-Piers_rc2", "2026-11-10T19:53:20Z", prerelease=True)
 OMEGA = release("21.3-Omega", "2025-11-04T20:11:40Z")
@@ -53,6 +54,16 @@ BUILDS = [
 SAME_DAY = release(
     "22.0-Piers-example_20261231121500", "2026-12-31T15:00:00Z", prerelease=True
 )
+OTHER_BOX = release("22.0-Piers", "2027-02-01T12:00:00Z", kind="Amlogic-ng-dv.arm")
+# Another builder only has the day, and counts on from the second build.
+DAYS = [
+    release("22.0-Example_20261228.2", "2026-12-28T21:09:18Z"),
+    release("22.0-Example_20261228", "2026-12-28T09:41:02Z"),
+]
+MANY = [
+    release(f"21.0-Omega_{number}", "2026-12-01T12:00:00Z", kind=ARM)
+    for number in range(40)
+]
 
 
 def _runs(
@@ -136,6 +147,7 @@ async def test_newer_system(
         (COREELEC, "22.0-Piers", "2026-12-25T15:32Z", ARM64, None),
         (COREELEC, "21.2-Omega", "2025-01-19T10:00Z", ARM, "21.3-Omega"),
         (COREELEC, "21.3-Omega", "2025-11-04T19:30Z", ARM, None),
+        ([OTHER_BOX, *COREELEC], "21.3-Omega", "2025-11-04T19:30Z", ARM, None),
         (COREELEC, "20.5-Nexus", "2024-03-01T10:00Z", ARM, "21.3-Omega"),
         (COREELEC, "9.2.8", "2021-05-01T10:00Z", ARM, "21.3-Omega"),
         ([RC2, OMEGA], "21.3-Omega", "2025-11-04T19:30Z", ARM64, None),
@@ -155,6 +167,17 @@ async def test_newer_system(
         ([LATE_OMEGA, PIERS], "21.3-Omega", "2025-11-04T19:30Z", ARM64, "21.4-Omega"),
         ([LATE_OMEGA, PIERS], "21.4-Omega", "2027-03-01T10:00Z", ARM64, "22.0-Piers"),
         ([FIX], "22.0.1", "2027-04-01T12:00Z", ARM64, "22.0.1-fix"),
+        ([*MANY, FIX], "22.0", "2027-01-01T12:00Z", ARM64, "22.0.1-fix"),
+        # This one changes the box from 32-bit to 64-bit programs.
+        (COREELEC, "20.2-Nexus", "2023-07-01T10:00Z", OLD_ARM, "21.3-Omega"),
+        (
+            DAYS,
+            "22.0-Example_20261228",
+            "2026-12-28T08:30Z",
+            ARM64,
+            "22.0-Example_20261228.2",
+        ),
+        (DAYS, "22.0-Example_20261228.2", "2026-12-28T20:10Z", ARM64, None),
         (
             BUILDS,
             "22.0-Piers-example_20261225103141",

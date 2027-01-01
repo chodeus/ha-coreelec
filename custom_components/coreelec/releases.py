@@ -16,7 +16,8 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .const import LOGGER
 
 GITHUB: Final = re.compile(r"(?:https?://)?(?:www\.)?github\.com/([\w.-]+/[\w.-]+)")
-RELEASES: Final = "https://api.github.com/repos/{}/releases"
+# 100 is the most that GitHub lists at once; old types of boxes are far back.
+RELEASES: Final = "https://api.github.com/repos/{}/releases?per_page=100"
 TIMEOUT: Final = ClientTimeout(total=30)
 # GitHub answers 60 questions an hour from one address.
 INTERVAL: Final = timedelta(hours=12)
@@ -85,7 +86,7 @@ def find_update(
     """Return the newest release that is newer than what the box has."""
     # An older line can still get releases, such as 21.4 after 22.0.
     in_line = [one for one in releases if _line(one.version) >= _line(version)]
-    mine = [one for one in in_line if _is_same(one.version, version)]
+    mine = _releases_of(version, in_line)
     # Only for who has one already, or where there is nothing else.
     takes_prereleases = all(one.is_prerelease for one in mine or in_line)
     since = max([built_at, *(one.published_at for one in mine)])
@@ -121,9 +122,13 @@ async def _async_get_releases(hass: HomeAssistant, project: str) -> list[Release
     ]
 
 
-def _is_same(version: str, installed: str) -> bool:
-    number = BUILD_NUMBER.search(installed)
-    return version == installed or (number is not None and number[0] in version)
+def _releases_of(version: str, releases: list[Release]) -> list[Release]:
+    """Return the releases that are this version."""
+    same = [one for one in releases if one.version == version]
+    number = BUILD_NUMBER.search(version)
+    if same or number is None:
+        return same
+    return [one for one in releases if number[0] in one.version]
 
 
 def _line(version: str) -> tuple[int, ...]:
