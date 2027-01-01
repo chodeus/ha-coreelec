@@ -4,7 +4,9 @@ from collections.abc import Callable
 from copy import deepcopy
 import json
 from pathlib import Path
+import re
 from typing import Any, override
+from urllib.parse import unquote
 
 import asyncssh
 from asyncssh.constants import OPEN_ADMINISTRATIVELY_PROHIBITED, OPEN_CONNECT_FAILED
@@ -122,7 +124,30 @@ class FakeKodi:
         if not is_possible or method not in self.answers:
             return {"error": {"code": -32100, "message": "Failed to execute method."}}
         answer = self.answers[method]
+        if method == "Textures.GetTextures" and answer is not None:
+            return {"result": _filtered(answer, **params["filter"])}
         for names in params.values():
             if isinstance(names, list) and answer is not None:
                 answer = {name: answer[name] for name in names if name in answer}
         return {"result": answer}
+
+
+def _filtered(
+    answer: dict[str, Any], field: str, operator: str, value: str
+) -> dict[str, Any]:
+    """Return the stored pictures with this address; % and _ in it match anything."""
+    assert (field, operator) == ("url", "is")
+    pattern = re.escape(value).replace("%", ".*").replace("_", ".")
+    found = [
+        texture
+        for texture in answer["textures"]
+        if re.fullmatch(pattern, _address(texture["url"]), re.IGNORECASE)
+    ]
+    return {"textures": found}
+
+
+def _address(url: str) -> str:
+    """Return the address from which Kodi made this; one with an @ it leaves alone."""
+    if "@" in url:
+        return url
+    return unquote(url.removeprefix("image://").removesuffix("/"))

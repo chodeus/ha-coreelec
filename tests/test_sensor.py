@@ -64,6 +64,7 @@ async def test_all_sensors(
     hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
 ) -> None:
     await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     shown = _shown(hass)
     started = dt_util.parse_datetime(shown.pop("uptime")[0])
@@ -85,6 +86,8 @@ async def test_all_sensors(
         "failed_services": ("0", None),
         "last_kodi_crash": ("2026-12-29T00:47:43+00:00", None),
         "system_version": ("22.0-Piers", None),
+        "video_format": ("not_playing", None),
+        "audio_format": ("not_playing", None),
     }
 
     box.output = a_minute_later(OUTPUT)
@@ -153,6 +156,7 @@ async def test_chip_temperature_is_not_the_rooms(
         ("button", EntityCategory.CONFIG),
         ("button", None),
         ("media_player", None),
+        ("sensor", None),
         ("sensor", EntityCategory.DIAGNOSTIC),
     }
 
@@ -183,6 +187,51 @@ async def test_hdr_type_in_words(
         hass, state, "sensor", DOMAIN, translation_key="hdr_type", device_class=None
     )
     assert shown == text
+
+
+@pytest.mark.parametrize(
+    ("what", "video", "audio"),
+    [
+        ("film", "480p H.264", "Dolby Digital stereo"),
+        ("song", "Not playing", "MP3 mono"),
+        ("picture", "Not playing", "Not playing"),
+        ("theme", "Not playing", "Not playing"),
+        ("nothing", "Not playing", "Not playing"),
+    ],
+)
+async def test_formats_in_words(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    what: str,
+    video: str,
+    audio: str,
+) -> None:
+    box.kodi.play(what)
+
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    shown = [
+        async_translate_state(
+            hass, _shown(hass)[key][0], "sensor", DOMAIN, key, device_class=None
+        )
+        for key in ("video_format", "audio_format")
+    ]
+    assert shown == [video, audio]
+
+
+async def test_film_without_sound(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.play("film")
+    labels = box.kodi.answers["XBMC.GetInfoLabels"]
+    labels["VideoPlayer.AudioCodec"] = labels["VideoPlayer.AudioChannels"] = ""
+
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert _shown(hass)["audio_format"] == ("unknown", None)
 
 
 async def test_swap_sensor_only_with_swap(

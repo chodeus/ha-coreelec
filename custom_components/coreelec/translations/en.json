@@ -87,6 +87,10 @@
       "up": { "name": "Up" }
     },
     "sensor": {
+      "audio_format": {
+        "name": "Audio format",
+        "state": { "not_playing": "Not playing" }
+      },
       "cable_speed": { "name": "Network cable speed" },
       "cpu_usage": { "name": "CPU usage" },
       "failed_services": { "name": "Failed services" },
@@ -114,7 +118,11 @@
       "running_services": { "name": "Running services" },
       "storage_usage": { "name": "Storage usage" },
       "swap_usage": { "name": "Swap usage" },
-      "version": { "name": "System version" }
+      "version": { "name": "System version" },
+      "video_format": {
+        "name": "Video format",
+        "state": { "not_playing": "Not playing" }
+      }
     }
   },
   "exceptions": {

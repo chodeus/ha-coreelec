@@ -1,6 +1,6 @@
 # CoreELEC for Home Assistant
 
-Shows in Home Assistant what a CoreELEC box plays and how it is doing, and controls it: a media player, the keys of a remote, and sensors for CPU, GPU, memory, storage, network, temperature, picture output, services and uptime. It works over SSH and installs nothing on the box.
+Shows in Home Assistant what a CoreELEC box plays and how it is doing, and controls it: a media player, the keys of a remote, and sensors for the picture and sound format, CPU, GPU, memory, storage, network, temperature, services and uptime. It works over SSH and installs nothing on the box.
 
 ## Boxes
 
@@ -36,9 +36,10 @@ If the box is not offered, choose **Add integration**, then **CoreELEC**, and en
 
 ## Player
 
-The player shows what Kodi plays: the title with its series, season and episode, or with its artist and album, and the position. It follows what you do in Kodi at once, not once a minute like the sensors. When Kodi was off, it can take a minute.
+The player shows what Kodi plays: the title with its series, season and episode, or with its artist and album, the poster or album cover, and the position. It follows what you do in Kodi at once, not once a minute like most sensors. When Kodi was off, it can take a minute.
 
 - **Any add-on or skin** can start the film, as long as Kodi itself plays it. When an add-on gives Kodi no title, the player shows the name of the file.
+- **The poster** is the copy that Kodi keeps of it, or comes from the address that the add-on gave Kodi, such as your Plex server. Home Assistant must be able to reach that address. What starts from a plain list of files often has no poster.
 - **Theme music** in the menus of Pendulum, PM4K and Una does not count as playing, but stop and pause silence it.
 - **Controls:** play, pause, stop, next, previous, the position, and volume up and down. Whether next and previous change the chapter, the episode or the track depends on what plays. While the menus cover a film, they cannot change the chapter: previous then starts the film again.
 - **Volume** goes to the TV or sound system if Kodi controls it over HDMI (CEC), and otherwise to Kodi itself, which cannot change passthrough sound.
@@ -48,6 +49,8 @@ The player shows what Kodi plays: the title with its series, season and episode,
 
 | Sensor | What it shows |
 | --- | --- |
+| Video format | What Kodi plays, such as `4K HEVC Dolby Vision profile 7 FEL` |
+| Audio format | Its sound, such as `Dolby TrueHD Atmos 7.1, passthrough` |
 | CPU usage | Average since the last reading |
 | GPU usage | At the moment of the reading |
 | Memory usage | Memory in use |
@@ -64,7 +67,9 @@ The player shows what Kodi plays: the title with its series, season and episode,
 | Uptime | When the box was started |
 | System version | The installed CoreELEC version |
 
-Home Assistant reads the box once a minute. CPU usage and network speed need two readings, so after the first one, and after a restart of the box, the next one follows within seconds.
+Video format and Audio format change together with the player. Only Kodi 22 tells the Dolby Vision profile, Atmos and DTS:X. HDR type can differ from the video format, for example when the TV does not support Dolby Vision.
+
+Home Assistant reads the other sensors once a minute. CPU usage and network speed need two readings, so after the first one, and after a restart of the box, the next one follows within seconds.
 
 A sensor appears once the box has given a value for it. A box that has never had swap or a network cable gets no sensor for it.
 
@@ -107,7 +112,7 @@ cards:
 
 ## Good to know
 
-- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with one fixed command and asks Kodi what it plays; neither changes anything. Only the controls of the player and the buttons do, when you use them.
+- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with one fixed command, asks Kodi what it plays, and fetches Kodi's copy of the poster; none of this changes anything. Only the controls of the player and the buttons do, when you use them.
 - It works inside your home network. Home Assistant connects straight to the box, so nothing has to be reachable from the internet: do not forward the SSH port of the box on your router.
 - The connection is encrypted, and the saved password is only sent to a device with the SSH host key of the box.
 - Home Assistant stores the password as readable text in its own configuration, as it does for other integrations.

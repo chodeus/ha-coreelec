@@ -15,7 +15,8 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import CoreElecConfigEntry, CoreElecCoordinator
-from .entity import CoreElecEntity, action_errors
+from .entity import KodiEntity, action_errors
+from .picture import async_fetch_picture
 
 # Kodi takes requests one by one anyway.
 PARALLEL_UPDATES = 0
@@ -42,7 +43,7 @@ async def async_setup_entry(
     async_add_entities([CoreElecPlayer(entry.runtime_data)])
 
 
-class CoreElecPlayer(CoreElecEntity, MediaPlayerEntity):
+class CoreElecPlayer(KodiEntity, MediaPlayerEntity):
     """What Kodi on the box plays."""
 
     _attr_name = None
@@ -65,12 +66,6 @@ class CoreElecPlayer(CoreElecEntity, MediaPlayerEntity):
         self._async_take_over()
         super()._handle_coordinator_update()
 
-    @property
-    @override
-    def available(self) -> bool:
-        """Tell if the box answers and it is known what Kodi does."""
-        return super().available and self._kodi.playback is not None
-
     @callback
     def _async_take_over(self) -> None:
         if (playback := self._kodi.playback) is None:
@@ -92,6 +87,17 @@ class CoreElecPlayer(CoreElecEntity, MediaPlayerEntity):
         position = playback.position
         self._attr_media_position = position.seconds if position else None
         self._attr_media_position_updated_at = position.at if position else None
+        picture = playback.picture
+        self._attr_media_image_hash = picture.name if picture else None
+
+    @override
+    async def async_get_media_image(self) -> tuple[bytes | None, str | None]:
+        """Return the picture of what plays now, and its type."""
+        playback = self._kodi.playback
+        if playback is None or playback.picture is None:
+            return None, None
+        client = self.coordinator.client
+        return await async_fetch_picture(self.hass, client, playback.picture)
 
     @override
     async def async_media_play(self) -> None:

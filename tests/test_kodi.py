@@ -13,12 +13,15 @@ from custom_components.coreelec.client import (
     KodiOffError,
 )
 from custom_components.coreelec.kodi import KodiError, KodiSession
+from custom_components.coreelec.picture import Picture
 from custom_components.coreelec.playback import Playback, Position, async_get_playback
 from homeassistant.components.media_player.const import MediaPlayerState, MediaType
 from homeassistant.util import dt as dt_util
 from homeassistant.util.async_ import create_eager_task
 
 from .fake_box import FakeBox
+
+WEB = "http://127.0.0.1:8001/{}?X-Plex-Token=NOT-A-REAL-TOKEN"
 
 
 @pytest.fixture
@@ -63,6 +66,9 @@ async def kodi(client: CoreElecClient, session: KodiSession) -> KodiSession:
                 title="Test Movie",
                 can_seek=True,
                 duration=300,
+                video="480p H.264",
+                audio="Dolby Digital stereo",
+                picture=Picture(WEB.format("poster.jpg"), None),
             ),
             1,
         ),
@@ -78,8 +84,28 @@ async def kodi(client: CoreElecClient, session: KodiSession) -> KodiSession:
                 episode="1",
                 can_seek=True,
                 duration=300,
+                video="480p H.264",
+                audio="Dolby Digital stereo",
+                picture=Picture(WEB.format("poster.jpg"), None),
             ),
             1,
+        ),
+        (
+            "library",
+            Playback(
+                state=MediaPlayerState.PLAYING,
+                player=1,
+                content_type=MediaType.MOVIE,
+                title="Test Film",
+                can_seek=True,
+                duration=12,
+                video="480p H.264",
+                audio="AAC mono",
+                picture=Picture(
+                    "/storage/library/Test Film (2020)/poster.jpg", "0/0c32edb5.jpg"
+                ),
+            ),
+            2,
         ),
         (
             "file",
@@ -90,6 +116,8 @@ async def kodi(client: CoreElecClient, session: KodiSession) -> KodiSession:
                 title="Test Movie (2024).mkv",
                 can_seek=True,
                 duration=300,
+                video="480p H.264",
+                audio="Dolby Digital stereo",
             ),
             1,
         ),
@@ -104,6 +132,8 @@ async def kodi(client: CoreElecClient, session: KodiSession) -> KodiSession:
                 album="Test Album",
                 can_seek=True,
                 duration=200,
+                audio="MP3 mono",
+                picture=Picture(WEB.format("cover.jpg"), None),
             ),
             1,
         ),
@@ -147,6 +177,17 @@ async def test_pause(kodi: KodiSession, box: FakeBox) -> None:
     assert (playback.state, playback.title) == (MediaPlayerState.PAUSED, "Test Movie")
 
 
+async def test_formats_that_a_film_left_behind(kodi: KodiSession, box: FakeBox) -> None:
+    """Kodi still names them when a picture is opened right after the film."""
+    box.kodi.play("picture")
+    labels = {"VideoPlayer.VideoCodec": "h264", "VideoPlayer.AudioCodec": "ac3"}
+    box.kodi.answers["XBMC.GetInfoLabels"] |= labels
+
+    playback = await async_get_playback(kodi.async_request)
+
+    assert (playback.video, playback.audio) == (None, None)
+
+
 async def test_music_counts_while_pictures_are_shown_too(
     kodi: KodiSession, box: FakeBox
 ) -> None:
@@ -157,6 +198,90 @@ async def test_music_counts_while_pictures_are_shown_too(
     playback = await async_get_playback(kodi.async_request)
 
     assert playback.title == "Öffnung"
+
+
+@pytest.mark.parametrize(
+    ("address", "stored", "copy"),
+    [
+        (
+            "http://tv/a%20b.jpg?X-Plex-Token=c",
+            "image://http%3a%2f%2ftv%2fa%2520b.jpg%3fX-Plex-Token%3dc/",
+            "a/0123abcd.png",
+        ),
+        # Kodi writes addresses like this too.
+        (
+            "image://http%3a%2f%2ftv%2fa.jpg/",
+            "image://http%3a%2f%2ftv%2fa.jpg/",
+            "a/0123abcd.jpg",
+        ),
+        # A scene of a film without a poster, and the cover inside a song.
+        (
+            "image://video@%2fstorage%2ffilm.mkv/",
+            "image://video@%2fstorage%2ffilm.mkv/",
+            "a/0123abcd.jpg",
+        ),
+        (
+            "image://music@%2fstorage%2fsong.mp3/",
+            "image://music@%2fstorage%2fsong.mp3/",
+            "a/0123abcd.jpg",
+        ),
+    ],
+)
+async def test_copy_that_kodi_has_of_a_picture(
+    kodi: KodiSession, box: FakeBox, address: str, stored: str, copy: str
+) -> None:
+    box.kodi.play("file")
+    box.kodi.answers["XBMC.GetInfoLabels"]["Player.Art(thumb)"] = address
+    texture = {"cachedurl": copy, "textureid": 1, "url": stored}
+    box.kodi.answers["Textures.GetTextures"]["textures"].append(texture)
+
+    playback = await async_get_playback(kodi.async_request)
+
+    assert playback.picture is not None
+    assert playback.picture.copy == copy
+
+
+@pytest.mark.parametrize(
+    ("stored", "copy"),
+    [
+        # Kodi finds this one too: a % in its question stands for anything.
+        ("image://http%3a%2f%2ftv%2fa-very-different-20b.jpg/", "a/0123abcd.jpg"),
+        # Not a name that Kodi gives to a copy.
+        ("image://http%3a%2f%2ftv%2fa%2520b.jpg/", "../../../../etc/shadow"),
+    ],
+)
+async def test_copy_that_is_not_taken(
+    kodi: KodiSession, box: FakeBox, stored: str, copy: str
+) -> None:
+    box.kodi.play("film")
+    address = "http://tv/a%20b.jpg"
+    box.kodi.answers["XBMC.GetInfoLabels"]["Player.Art(poster)"] = address
+    texture = {"cachedurl": copy, "textureid": 1, "url": stored}
+    box.kodi.answers["Textures.GetTextures"]["textures"].append(texture)
+
+    playback = await async_get_playback(kodi.async_request)
+
+    assert playback.picture == Picture(address, None)
+
+
+async def test_kodi_that_cannot_read_its_list_of_copies(
+    kodi: KodiSession, box: FakeBox
+) -> None:
+    """Everything else about the film still counts."""
+    box.kodi.play("film")
+    del box.kodi.answers["Textures.GetTextures"]
+
+    playback = await async_get_playback(kodi.async_request)
+
+    assert playback.title == box.kodi.answers["XBMC.GetInfoLabels"]["VideoPlayer.Title"]
+    assert playback.picture == Picture(WEB.format("poster.jpg"), None)
+
+
+def test_picture_does_not_show_its_address() -> None:
+    picture = Picture(WEB.format("poster.jpg"), None)
+
+    assert "NOT-A-REAL-TOKEN" not in repr(Playback(state="playing", picture=picture))
+    assert "NOT-A-REAL-TOKEN" not in picture.name
 
 
 @pytest.mark.parametrize(
@@ -209,6 +334,7 @@ async def test_refused_question(kodi: KodiSession) -> None:
         "XBMC.GetInfoLabels",
         "XBMC.GetInfoBooleans",
         "Player.GetProperties",
+        "Textures.GetTextures",
     ],
 )
 async def test_empty_answer(kodi: KodiSession, box: FakeBox, question: str) -> None:

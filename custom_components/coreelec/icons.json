@@ -10,19 +10,25 @@
       "up": { "default": "mdi:chevron-up" }
     },
     "sensor": {
+      "audio_format": { "default": "mdi:surround-sound" },
+      "cable_speed": { "default": "mdi:ethernet" },
       "cpu_usage": { "default": "mdi:cpu-64-bit" },
       "failed_services": { "default": "mdi:alert-circle" },
       "gpu_usage": { "default": "mdi:expansion-card" },
+      "hdr_type": { "default": "mdi:hdr" },
+      "last_crash": { "default": "mdi:bug" },
       "load_15m": { "default": "mdi:gauge" },
       "load_1m": { "default": "mdi:gauge" },
       "load_5m": { "default": "mdi:gauge" },
       "memory_usage": { "default": "mdi:memory" },
       "network_in": { "default": "mdi:download-network" },
       "network_out": { "default": "mdi:upload-network" },
+      "picture_mode": { "default": "mdi:television" },
       "running_services": { "default": "mdi:cog" },
       "storage_usage": { "default": "mdi:harddisk" },
       "swap_usage": { "default": "mdi:swap-horizontal" },
-      "version": { "default": "mdi:television-box" }
+      "version": { "default": "mdi:television-box" },
+      "video_format": { "default": "mdi:filmstrip" }
     }
   }
 }

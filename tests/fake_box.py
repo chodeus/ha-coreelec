@@ -80,7 +80,8 @@ class _Login(asyncssh.SSHServer):
 class FakeBox:
     """The box: change its attributes to change what it does next."""
 
-    def __init__(self) -> None:
+    def __init__(self, disk: Path) -> None:
+        self.disk = disk
         self.output = OUTPUT
         self.kodi = FakeKodi()
         self.password = "Qm4-correct"
@@ -121,6 +122,9 @@ class FakeBox:
                 self.port,
                 server_host_keys=self._host_keys,
                 process_factory=self._run,
+                sftp_factory=lambda channel: asyncssh.SFTPServer(
+                    channel, chroot=bytes(self.disk)
+                ),
             )
             self.port = server.get_port()
             self._servers.append(server)

@@ -23,7 +23,8 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 
 from .coordinator import CoreElecConfigEntry
-from .entity import CoreElecEntity
+from .entity import CoreElecEntity, KodiEntity
+from .playback import Playback
 from .probe import HDR_TYPES, Reading
 
 PARALLEL_UPDATES = 0
@@ -34,6 +35,13 @@ class CoreElecSensorDescription(SensorEntityDescription):
     """A sensor and its value in a reading."""
 
     value_fn: Callable[[Reading], StateType | datetime]
+
+
+@dataclass(frozen=True, kw_only=True)
+class FormatSensorDescription(SensorEntityDescription):
+    """A sensor for a format of what Kodi plays."""
+
+    value_fn: Callable[[Playback], str | None]
 
 
 SENSORS = (
@@ -175,6 +183,19 @@ SENSORS = (
     ),
 )
 
+FORMATS = (
+    FormatSensorDescription(
+        key="video_format",
+        translation_key="video_format",
+        value_fn=lambda playback: playback.video,
+    ),
+    FormatSensorDescription(
+        key="audio_format",
+        translation_key="audio_format",
+        value_fn=lambda playback: playback.audio,
+    ),
+)
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -182,6 +203,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Create each sensor as soon as the box has given its first value."""
+    async_add_entities(FormatSensor(entry.runtime_data, sensor) for sensor in FORMATS)
     waiting = [CoreElecSensor(entry.runtime_data, sensor) for sensor in SENSORS]
     registry = er.async_get(hass)
     known = {
@@ -217,3 +239,19 @@ class CoreElecSensor(CoreElecEntity, SensorEntity):
     def native_value(self) -> StateType | datetime:
         """Return the value from the latest reading."""
         return self.entity_description.value_fn(self.coordinator.data)
+
+
+class FormatSensor(KodiEntity, SensorEntity):
+    """One format of what Kodi plays now."""
+
+    entity_description: FormatSensorDescription
+
+    @property
+    @override
+    def native_value(self) -> str | None:
+        """Return the format, or that there is nothing that has one."""
+        if (playback := self.coordinator.kodi.playback) is None:
+            return None
+        found = self.entity_description.value_fn(playback)
+        # A film without sound has an empty one.
+        return "not_playing" if found is None else found or None

@@ -8,13 +8,33 @@ from typing import Any, Final
 from homeassistant.components.media_player.const import MediaPlayerState, MediaType
 from homeassistant.util import dt as dt_util
 
+from .formats import audio_format, video_format
 from .kodi import KodiError
+from .picture import Picture, async_find_picture
 
 # Kodi can show pictures while it plays music: the first of these players counts.
 PLAYERS: Final = ("video", "audio", "picture")
 
 # None for a picture: Kodi announces the first one before it knows the name.
 TITLES: Final = {"video": "VideoPlayer.Title", "audio": "MusicPlayer.Title"}
+SOUND: Final = {
+    "video": ("VideoPlayer.AudioCodec", "VideoPlayer.AudioChannels"),
+    "audio": ("MusicPlayer.Codec", "MusicPlayer.Channels"),
+}
+VIDEO: Final = (
+    "VideoPlayer.VideoResolution",
+    "Player.Process(videoscantype)",
+    "VideoPlayer.VideoCodec",
+    "VideoPlayer.HdrType",
+    "VideoPlayer.HdrDetail",
+)
+# The best one comes first. The last one is a scene of an episode, or an album cover.
+ART: Final = (
+    "Player.Art(poster)",
+    "Player.Art(season.poster)",
+    "Player.Art(tvshow.poster)",
+    "Player.Art(thumb)",
+)
 SERIES: Final = "VideoPlayer.TVShowTitle"
 SEASON: Final = "VideoPlayer.Season"
 EPISODE: Final = "VideoPlayer.Episode"
@@ -22,10 +42,24 @@ ARTIST: Final = "MusicPlayer.Artist"
 ALBUM: Final = "MusicPlayer.Album"
 # Pendulum, PM4K and Una set this while the theme music in their menus plays.
 THEME_MUSIC: Final = "Window(10000).Property(script.plex.theme_playing)"
-TEXTS: Final = (*TITLES.values(), SERIES, SEASON, EPISODE, ARTIST, ALBUM, THEME_MUSIC)
+TEXTS: Final = (
+    *TITLES.values(),
+    *SOUND["video"],
+    *SOUND["audio"],
+    *VIDEO,
+    *ART,
+    SERIES,
+    SEASON,
+    EPISODE,
+    ARTIST,
+    ALBUM,
+    THEME_MUSIC,
+)
 IS_FILM: Final = "VideoPlayer.Content(movies)"
 # Kodi calls one open picture playing too, but only a slideshow goes on.
 IS_SLIDESHOW: Final = "Slideshow.IsActive"
+IS_PASSTHROUGH: Final = "Player.Passthrough"
+FACTS: Final = (IS_FILM, IS_SLIDESHOW, IS_PASSTHROUGH)
 PROGRESS: Final = ("speed", "time", "totaltime", "canseek")
 
 # Kodi's clock and ours may differ by this many seconds without a jump.
@@ -56,6 +90,10 @@ class Playback:
     can_seek: bool = False
     duration: int | None = None
     position: Position | None = None
+    # None without a picture or sound to have a format, empty if Kodi gives none.
+    video: str | None = None
+    audio: str | None = None
+    picture: Picture | None = None
 
     def only_went_on_since(self, old: Playback) -> bool:
         """Tell if nothing but the time has changed, as a user expects it to."""
@@ -88,18 +126,39 @@ async def _async_get_playback(ask: Callable[..., Awaitable[Any]]) -> Playback:
     label = await ask("XBMC.GetInfoLabels", labels=TEXTS)
     if kind == "audio" and label[THEME_MUSIC]:
         return Playback(state=MediaPlayerState.IDLE, player=players[kind])
-    fact = await ask("XBMC.GetInfoBooleans", booleans=[IS_FILM, IS_SLIDESHOW])
+    fact = await ask("XBMC.GetInfoBooleans", booleans=FACTS)
     progress = await ask(
         "Player.GetProperties", playerid=players[kind], properties=PROGRESS
     )
+    playback = _playback(kind, players[kind], label, fact, progress)
+    if kind not in SOUND:
+        return playback
+    picture = await async_find_picture(ask, (label[text] for text in ART))
+    return replace(playback, picture=picture)
+
+
+def _playback(
+    kind: str,
+    player: int,
+    label: Mapping[str, str],
+    fact: Mapping[str, bool],
+    progress: Mapping[str, Any],
+) -> Playback:
+    """Put together what Kodi has just said about this player."""
     duration = _seconds(progress["totaltime"])
     now = Position(_seconds(progress["time"]), dt_util.utcnow())
     goes_on = progress["speed"] and (kind != "picture" or fact[IS_SLIDESHOW])
+    video = audio = None
+    if kind == "video":
+        video = video_format(*(label[text] for text in VIDEO))
+    if kind in SOUND:
+        codec, channels = (label[text] for text in SOUND[kind])
+        audio = audio_format(codec, channels, is_passthrough=fact[IS_PASSTHROUGH])
     return Playback(
         state=MediaPlayerState.PLAYING if goes_on else MediaPlayerState.PAUSED,
-        player=players[kind],
+        player=player,
         content_type=_content_type(kind, bool(label[SERIES]), fact[IS_FILM]),
-        title=label.get(TITLES.get(kind)) or None,
+        title=label.get(TITLES.get(kind, "")) or None,
         series=label[SERIES] or None,
         season=label[SEASON] or None,
         episode=label[EPISODE] or None,
@@ -108,6 +167,8 @@ async def _async_get_playback(ask: Callable[..., Awaitable[Any]]) -> Playback:
         can_seek=progress["canseek"],
         duration=duration or None,
         position=now if duration else None,
+        video=video,
+        audio=audio,
     )
 
 

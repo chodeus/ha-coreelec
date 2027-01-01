@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import override
 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo
@@ -32,6 +33,16 @@ class CoreElecEntity(CoordinatorEntity[CoreElecCoordinator]):
             model=coordinator.data.model,
             name=coordinator.config_entry.title,
         )
+
+
+class KodiEntity(CoreElecEntity):
+    """An entity that shows something about what Kodi plays."""
+
+    @property
+    @override
+    def available(self) -> bool:
+        """Tell if the box answers and it is known what Kodi does."""
+        return super().available and self.coordinator.kodi.playback is not None
 
 
 @contextmanager
