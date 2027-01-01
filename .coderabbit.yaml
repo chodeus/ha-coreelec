@@ -25,7 +25,8 @@ reviews:
           address that the user submitted: the box shows its host key nowhere, so there
           is nothing to compare it with. Another key at the address of a saved box needs
           the new_identity warning first.
-        - The password never appears in a log line or an exception.
+        - The password never appears in a log line or an exception. Nor does an address
+          of a file or picture from Kodi, which can hold a Plex token.
         - Every failure in the config flow ends in a message that tells the user what
           to do. Flag a message that is untrue in some case that leads to it.
         - A value the box did not give is None, never 0.

@@ -1,7 +1,6 @@
 """The SSH client, against a real SSH server."""
 
 import asyncio
-from collections.abc import AsyncIterator
 from contextlib import suppress
 import logging
 from typing import Any
@@ -19,13 +18,6 @@ from custom_components.coreelec.const import CONF_HOST_KEY
 from homeassistant.const import CONF_PASSWORD
 
 from .fake_box import OUTPUT, FakeBox
-
-
-@pytest.fixture
-async def client(saved: dict[str, Any]) -> AsyncIterator[CoreElecClient]:
-    client = CoreElecClient(saved)
-    yield client
-    await client.async_close()
 
 
 async def test_connection_is_kept_open(box: FakeBox, client: CoreElecClient) -> None:
@@ -87,10 +79,13 @@ async def test_half_an_answer_is_an_error(box: FakeBox, client: CoreElecClient) 
 
 
 async def test_failed_command_is_an_error(box: FakeBox, client: CoreElecClient) -> None:
+    """It does not cost the connection, which Kodi uses too."""
     box.status = 1
+    for _ in range(2):
+        with pytest.raises(CoreElecError, match="status 1"):
+            await client.async_run("read")
 
-    with pytest.raises(CoreElecError, match="status 1"):
-        await client.async_run("read")
+    assert box.passwords_seen == [box.password]
 
 
 async def test_stuck_connection_is_replaced(
