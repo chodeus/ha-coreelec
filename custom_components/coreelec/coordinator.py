@@ -1,10 +1,13 @@
-"""Reads the box on a timer."""
+"""Reads the box on a timer, and follows what Kodi on it plays."""
 
-from typing import override
+from datetime import datetime, timedelta
+from typing import Final, override
 
+from homeassistant.components.media_player.const import MediaPlayerState
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .client import (
@@ -12,15 +15,15 @@ from .client import (
     CoreElecClient,
     CoreElecError,
     CoreElecHostKeyError,
+    KodiOffError,
 )
-from .const import (
-    CONF_HOST_KEY,
-    DOMAIN,
-    LOGGER,
-    SECOND_READING_AFTER,
-    UPDATE_INTERVAL,
-)
+from .const import CONF_HOST_KEY, DOMAIN, LOGGER, SOON, UPDATE_INTERVAL
+from .kodi import KodiError, KodiSession
+from .playback import Playback, async_get_playback
 from .probe import COMMAND, Reading, parse
+
+# Kodi needs some time to start. After this many quick looks, once a minute is enough.
+QUICK_LOOKS: Final = 12
 
 type CoreElecConfigEntry = ConfigEntry[CoreElecCoordinator]
 
@@ -42,11 +45,41 @@ class CoreElecCoordinator(DataUpdateCoordinator[Reading]):
             update_interval=UPDATE_INTERVAL,
         )
         self.client = client
+        self.kodi = Kodi(self)
+        self._cancel_extra_reading: CALLBACK_TYPE = lambda: None
+
+    @callback
+    def async_read_after(self, wait: timedelta) -> None:
+        """Read the box after this time, also if the user switched polling off."""
+        self._cancel_extra_reading()
+        name = f"{self.name} - extra reading"
+
+        @callback
+        def read(_: datetime) -> None:
+            self.config_entry.async_create_background_task(
+                self.hass, self.async_refresh(), name
+            )
+
+        self._cancel_extra_reading = async_call_later(
+            self.hass, wait, HassJob(read, name, cancel_on_shutdown=True)
+        )
+
+    @callback
+    @override
+    def _async_refresh_finished(self) -> None:
+        """Look at Kodi too, also after a reading that failed."""
+        self.kodi.async_read()
+
+    @override
+    async def async_shutdown(self) -> None:
+        """Stop reading, and leave Kodi."""
+        await super().async_shutdown()
+        self._cancel_extra_reading()
+        self.kodi.async_leave()
 
     @override
     async def _async_update_data(self) -> Reading:
         """Read the box; self.data still holds the last good reading."""
-        self.update_interval = UPDATE_INTERVAL
         try:
             reading = parse(await self.client.async_run(COMMAND), self.data)
         except CoreElecAuthError as err:
@@ -62,8 +95,10 @@ class CoreElecCoordinator(DataUpdateCoordinator[Reading]):
             if other is not self.config_entry and other.unique_id in reading.macs:
                 raise UpdateFailed("Another of your boxes answers at this address")
         self._close_login_form()
+        # Usage and speed come from two readings, so the second one follows soon.
         if self.data is None or self.data.boot_id != reading.boot_id:
-            self.update_interval = SECOND_READING_AFTER
+            self.async_read_after(SOON)
+            self.kodi.async_expect_start()
         return reading
 
     def _close_login_form(self) -> None:
@@ -72,3 +107,113 @@ class CoreElecCoordinator(DataUpdateCoordinator[Reading]):
         context = {"source": SOURCE_REAUTH, "entry_id": self.config_entry.entry_id}
         for form in flows.async_progress_by_handler(DOMAIN, match_context=context):
             flows.async_abort(form["flow_id"])
+
+
+class Kodi:
+    """Follows what Kodi on the box plays."""
+
+    def __init__(self, box: CoreElecCoordinator) -> None:
+        """Belong to this box."""
+        # None means not known; a Kodi that is off or plays nothing is known.
+        self.playback: Playback | None = None
+        self._box = box
+        self._session: KodiSession | None = None
+        self._reading = False
+        self._outdated = False
+        self._looks = 0
+
+    @callback
+    def async_read(self) -> None:
+        """Read what Kodi plays; a read that runs now is followed by another."""
+        self._outdated = True
+        if self._reading:
+            return
+        self._reading = True
+        self._box.config_entry.async_create_background_task(
+            self._box.hass,
+            self._async_read_until_current(),
+            f"{self._box.name} - Kodi",
+        )
+
+    @callback
+    def async_expect_start(self) -> None:
+        """Look for Kodi often again, because the box has just started."""
+        self._looks = 0
+
+    @callback
+    def async_leave(self) -> None:
+        """Close the session, if there is one."""
+        if self._session is not None:
+            session, self._session = self._session, None
+            session.close()
+
+    async def _async_read_until_current(self) -> None:
+        try:
+            while self._outdated:
+                self._outdated = False
+                had_session = self._session is not None
+                playback = await self._async_read_once()
+                if had_session and self._session is None:
+                    # Lost during the read: only a new one tells if Kodi is off.
+                    self._outdated = True
+                    continue
+                self._async_show(playback)
+                if self._session is None:
+                    self._async_look_again()
+                    return
+            self._looks = 0
+        finally:
+            self._reading = False
+
+    async def _async_read_once(self) -> Playback | None:
+        """Return what Kodi plays; there is no session after this if it is gone."""
+        try:
+            if self._session is None:
+                session = KodiSession(self._async_announced, self._async_lost)
+                await self._box.client.async_connect_kodi(session)
+                self._session = session
+            return await async_get_playback(self._session.async_request)
+        except KodiOffError:
+            return Playback(state=MediaPlayerState.OFF)
+        except KodiError as err:
+            # It can end or quit while it is read. Then the next read follows at once.
+            LOGGER.debug("No full answer from Kodi on %s: %s", self._box.name, err)
+            return self.playback
+        except CoreElecError as err:
+            LOGGER.debug("Kodi on %s cannot be read: %s", self._box.name, err)
+            self.async_leave()
+            return None
+
+    @callback
+    def _async_show(self, playback: Playback | None) -> None:
+        old = self.playback
+        if playback == old or (playback and old and playback.only_went_on_since(old)):
+            return
+        self.playback = playback
+        self._box.async_update_listeners()
+
+    @callback
+    def _async_look_again(self) -> None:
+        box = self._box
+        if box.last_update_success and self._looks < QUICK_LOOKS:
+            self._looks += 1
+            box.async_read_after(SOON)
+        elif box.config_entry.pref_disable_polling and not isinstance(
+            box.last_exception, ConfigEntryAuthFailed
+        ):
+            # Nothing else reads the box then. A refused password is not tried again.
+            box.async_read_after(UPDATE_INTERVAL)
+
+    @callback
+    def _async_announced(self, method: str) -> None:
+        if method in {"Player.OnAVStart", "Player.OnStop"}:
+            # The TV needs some seconds to change its picture mode.
+            self._box.async_read_after(SOON)
+        if method.startswith("Player."):
+            self.async_read()
+
+    @callback
+    def _async_lost(self, session: KodiSession) -> None:
+        if session is self._session:
+            self._session = None
+            self.async_read()

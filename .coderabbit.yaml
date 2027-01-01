@@ -17,7 +17,8 @@ reviews:
   path_instructions:
     - path: "custom_components/coreelec/**"
       instructions: |
-        Home Assistant custom integration that reads and restarts a CoreELEC box over SSH.
+        Home Assistant custom integration that reads and restarts a CoreELEC box over SSH,
+        and shows what Kodi on it plays.
         - Commands run as root on the box. Each one stays a constant: flag anything
           typed by a user, or read from the box, that gets into one. COMMAND in
           probe.py only reads.

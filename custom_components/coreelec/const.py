@@ -14,5 +14,5 @@ DEFAULT_USERNAME: Final = "root"
 DEFAULT_PASSWORD: Final = "coreelec"  # noqa: S105
 
 UPDATE_INTERVAL: Final = timedelta(minutes=1)
-# Usage and speed come from two readings, so the second one follows soon.
-SECOND_READING_AFTER: Final = timedelta(seconds=5)
+# The wait before a reading that cannot wait for the next minute.
+SOON: Final = timedelta(seconds=5)

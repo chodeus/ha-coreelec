@@ -1,5 +1,6 @@
 """A Kodi that answers like the real one, at its port inside the fake box."""
 
+from collections.abc import Callable
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -31,6 +32,8 @@ class _Client(asyncssh.SSHTCPSession[bytes]):
         if not self._kodi.is_stuck:
             answer = self._kodi.answer(request["method"], request["params"])
             self.send({"id": request["id"], "jsonrpc": "2.0", **answer})
+        if (event := self._kodi.after.pop(request["method"], None)) is not None:
+            event()
 
     def send(self, *messages: dict[str, Any]) -> None:
         """Send messages with nothing between them, and cut at an awkward place."""
@@ -51,6 +54,8 @@ class FakeKodi:
         self.is_allowed = True
         self.is_stuck = False
         self.answers: dict[str, Any] = deepcopy(RECORDED["nothing"])
+        # What happens once, right after this question and its answer.
+        self.after: dict[str, Callable[[], None]] = {}
         self.clients: list[_Client] = []
 
     def connect(self, host: str, port: int) -> _Client:
@@ -63,6 +68,11 @@ class FakeKodi:
             raise asyncssh.ChannelOpenError(OPEN_CONNECT_FAILED, "Connection refused")
         return _Client(self)
 
+    def start(self) -> None:
+        """Start Kodi; it plays nothing."""
+        self.is_on = True
+        self.answers = deepcopy(RECORDED["nothing"])
+
     def quit(self) -> None:
         """Stop Kodi, with everyone that is connected."""
         self.is_on = False
@@ -73,6 +83,11 @@ class FakeKodi:
         """Start one of the things that were recorded."""
         self.answers = deepcopy(RECORDED[what])
         self.announce("Player.OnPlay", "Player.OnAVStart")
+
+    def end(self) -> None:
+        """Let what plays come to its end."""
+        self.answers = deepcopy(RECORDED["nothing"])
+        self.announce("Player.OnStop")
 
     def announce(self, *methods: str) -> None:
         """Tell everyone that is connected what happened."""
