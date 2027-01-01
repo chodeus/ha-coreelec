@@ -15,7 +15,9 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .const import LOGGER
 
-GITHUB: Final = re.compile(r"(?:https?://)?(?:www\.)?github\.com/([\w.-]+/[\w.-]+)")
+GITHUB: Final = re.compile(
+    r"(?:https?://)?(?:www\.)?github\.com/([\w.-]+/[\w.-]+)", re.IGNORECASE
+)
 # 100 is the most that GitHub lists at once; old types of boxes are far back.
 RELEASES: Final = "https://api.github.com/repos/{}/releases?per_page=100"
 TIMEOUT: Final = ClientTimeout(total=30)
@@ -24,19 +26,35 @@ INTERVAL: Final = timedelta(hours=12)
 RETRY: Final = timedelta(hours=1)
 
 # Some builders have only this number in both the version and the name of the file.
-BUILD_NUMBER: Final = re.compile(r"\d{8,}")
+BUILD_NUMBER: Final = re.compile(r"\d{8,}(?:\.\d+)*")
+# A tag that is a version, such as v1.2.0 or release-1.2.0.
+VERSION_TAG: Final = re.compile(r"(?:v|release)?[\W_]*(\d.*)", re.IGNORECASE)
+# How add-ons mark a version that is not finished, such as 1.2.0~beta3.
+UNFINISHED: Final = re.compile(r"(?<![a-z])(alpha|beta|rc)[\W_]?(\d*)", re.IGNORECASE)
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
 class Release:
     """One release of a project, and the names of its files."""
 
-    version: str
+    tag: str
     files: tuple[str, ...]
     is_prerelease: bool
     published_at: datetime
     url: str
     notes: str
+    # Of its files for one box or add-on, see releases_with.
+    versions: tuple[str, ...] = ()
+
+    @property
+    def version(self) -> str:
+        """Return the version to show."""
+        return self.versions[0]
+
+    @property
+    def stage(self) -> tuple[str, int]:
+        """Return how finished it is: a file tells more than a tag such as 1.2.0-dev."""
+        return _stage(self.versions[-1])
 
 
 class ReleaseCoordinator(DataUpdateCoordinator[list[Release]]):
@@ -57,7 +75,7 @@ class ReleaseCoordinator(DataUpdateCoordinator[list[Release]]):
     async def _async_update_data(self) -> list[Release]:
         """Ask GitHub for the releases."""
         try:
-            return await _async_get_releases(self.hass, self._project)
+            return await async_get_releases(self.hass, self._project)
         except (ClientError, TimeoutError) as err:
             raise UpdateFailed(
                 f"GitHub did not list {self._project}: {type(err).__name__}: {err}",
@@ -72,16 +90,16 @@ def github_project(address: str) -> str | None:
 
 
 def releases_with(file: re.Pattern[str], releases: list[Release]) -> list[Release]:
-    """Return the releases that have such a file, with the version in its name."""
+    """Return the releases that have such a file and a version, with that version."""
     return [
-        replace(release, version=found[1])
+        replace(release, versions=versions)
         for release in releases
-        if (found := next(filter(None, map(file.fullmatch, release.files)), None))
+        if (versions := _versions(file, release))
     ]
 
 
 def find_update(
-    releases: list[Release], version: str, built_at: datetime
+    releases: list[Release], version: str, built_at: datetime | None
 ) -> Release | None:
     """Return the newest release that is newer than what the box has."""
     # An older line can still get releases, such as 21.4 after 22.0.
@@ -89,18 +107,37 @@ def find_update(
     mine = _releases_of(version, in_line)
     # Only for who has one already, or where there is nothing else.
     takes_prereleases = all(one.is_prerelease for one in mine or in_line)
-    since = max([built_at, *(one.published_at for one in mine)])
+    dates = [one.published_at for one in mine]
+    if built_at is not None:
+        dates.append(built_at)
+    since = max(dates, default=None)
+
+    def _is_newer(one: Release) -> bool:
+        if _line(one.version) != _line(version):
+            return True
+        # Not for a system: who builds one can name it freely, so its date decides.
+        if built_at is None and one.stage != _stage(version):
+            return one.stage > _stage(version)
+        return since is not None and one.published_at >= since
+
     newer = [
         one
         for one in in_line
         if one not in mine
         and (takes_prereleases or not one.is_prerelease)
-        and (_line(one.version) > _line(version) or one.published_at >= since)
+        and _is_newer(one)
     ]
-    return max(newer, key=lambda one: one.published_at, default=None)
+    if built_at is not None:
+        return max(newer, key=lambda one: one.published_at, default=None)
+    return max(
+        newer,
+        key=lambda one: (_line(one.version), one.stage, one.published_at),
+        default=None,
+    )
 
 
-async def _async_get_releases(hass: HomeAssistant, project: str) -> list[Release]:
+async def async_get_releases(hass: HomeAssistant, project: str) -> list[Release]:
+    """Ask GitHub for the newest releases of a project."""
     address = RELEASES.format(project)
     session = async_get_clientsession(hass)
     async with session.get(address, timeout=TIMEOUT) as response:
@@ -111,7 +148,7 @@ async def _async_get_releases(hass: HomeAssistant, project: str) -> list[Release
         answer = await response.json()
     return [
         Release(
-            version=release["tag_name"],
+            tag=release["tag_name"],
             files=tuple(file["name"] for file in release["assets"]),
             is_prerelease=release["prerelease"],
             published_at=datetime.fromisoformat(release["published_at"]),
@@ -122,16 +159,53 @@ async def _async_get_releases(hass: HomeAssistant, project: str) -> list[Release
     ]
 
 
+def _versions(file: re.Pattern[str], release: Release) -> tuple[str, ...]:
+    """Return what a release calls the newest of such files, the one to show first."""
+    names = [name[1] for name in map(file.fullmatch, release.files) if name]
+    # Some projects keep all their files in one release, also the old ones.
+    newest = max((_rank(name) for name in names if name), default=None)
+    versions = tuple(name for name in names if name and _rank(name) == newest)
+    tag = VERSION_TAG.match(release.tag)
+    if names and tag and not versions:
+        return (tag[1],)
+    if tag and len(set(versions)) > 1 and _line(tag[1]) == _line(versions[0]):
+        # One file for each generation of Kodi: no name is right for everyone.
+        return (tag[1], *versions)
+    return versions
+
+
 def _releases_of(version: str, releases: list[Release]) -> list[Release]:
     """Return the releases that are this version."""
-    same = [one for one in releases if one.version == version]
+    parts = _parts(version)
+    same = [one for one in releases if parts in map(_parts, one.versions)]
     number = BUILD_NUMBER.search(version)
     if same or number is None:
         return same
-    return [one for one in releases if number[0] in one.version]
+    return [
+        one
+        for one in releases
+        if any(number[0] in BUILD_NUMBER.findall(name) for name in one.versions)
+    ]
+
+
+def _parts(version: str) -> list[str]:
+    """Return a version without its signs: GitHub changes a ~ in the name of a file."""
+    return re.findall(r"\d+|[^\W\d_]+", version.lower())
 
 
 def _line(version: str) -> tuple[int, ...]:
-    """Return the number that a version starts with: (22, 0) of "22.0-Piers_rc2"."""
-    start = re.match(r"[\d.]*", version)
-    return tuple(map(int, re.findall(r"\d+", start[0] if start else "")))
+    """Return the number that a version starts with: (21, 3) of "21.3.0-Omega_rc2"."""
+    start = re.split(r"(?:\.0*)*(?:[^\d.]|$)", version, maxsplit=1)[0]
+    return tuple(map(int, re.findall(r"\d+", start)))
+
+
+def _stage(version: str) -> tuple[str, int]:
+    """Return how finished a version is, so that an rc is more than a beta."""
+    # The order of the alphabet is the right one: alpha, beta, rc, release.
+    found = UNFINISHED.search(version)
+    return (found[1].lower(), int(found[2] or 0)) if found else ("release", 0)
+
+
+def _rank(version: str) -> tuple[tuple[int, ...], tuple[str, int]]:
+    """Return the place of a version in the order: its number, then its stage."""
+    return (_line(version), _stage(version))

@@ -60,6 +60,17 @@ DAYS = [
     release("22.0-Example_20261228.2", "2026-12-28T21:09:18Z"),
     release("22.0-Example_20261228", "2026-12-28T09:41:02Z"),
 ]
+# Nobody has done this yet: two files for the same type of box.
+TWO_FILES = [
+    BUILDS[0]
+    | {
+        "tag_name": "22.0-Piers",
+        "assets": [
+            {"name": f"CoreELEC-{ARM64}-22.0-Piers-{word}_20261231102731.tar"}
+            for word in ("example", "other")
+        ],
+    }
+]
 MANY = [
     release(f"21.0-Omega_{number}", "2026-12-01T12:00:00Z", kind=ARM)
     for number in range(40)
@@ -154,6 +165,7 @@ async def test_newer_system(
         ([RC2, OMEGA], "21.2-Omega", "2025-01-19T10:00Z", ARM64, "21.3-Omega"),
         ([RC2, OMEGA], "22.0-Piers_rc1", "2026-10-01T21:00Z", ARM64, "22.0-Piers_rc2"),
         ([RC2, OMEGA], "22.0-devel", "2026-11-20T10:00Z", ARM64, None),
+        ([RC2, OMEGA], "22.0-devel", "2026-11-01T10:00Z", ARM64, "22.0-Piers_rc2"),
         ([PIERS, RC2], "22.0-Piers_rc2", "2026-11-10T15:10Z", ARM64, "22.0-Piers"),
         ([NEXT_RC, PIERS], "22.0-Piers", "2027-02-01T10:00Z", ARM64, None),
         (
@@ -178,6 +190,14 @@ async def test_newer_system(
             "22.0-Example_20261228.2",
         ),
         (DAYS, "22.0-Example_20261228.2", "2026-12-28T20:10Z", ARM64, None),
+        # The first build of the day was taken off the page.
+        (
+            DAYS[:1],
+            "22.0-Example_20261228",
+            "2026-12-28T08:30Z",
+            ARM64,
+            "22.0-Example_20261228.2",
+        ),
         (
             BUILDS,
             "22.0-Piers-example_20261225103141",
@@ -188,6 +208,13 @@ async def test_newer_system(
         (
             BUILDS,
             "22.0-Piers-example_20261231102731",
+            "2026-12-31T16:30Z",
+            ARM64,
+            None,
+        ),
+        (
+            TWO_FILES,
+            "22.0-Piers-own_20261231102731",
             "2026-12-31T16:30Z",
             ARM64,
             None,

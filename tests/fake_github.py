@@ -35,6 +35,20 @@ def release(
     }
 
 
+def zip_release(
+    tag: str, published_at: str, *files: str, prerelease: bool = False
+) -> dict[str, Any]:
+    """Return a release of an add-on that has these files."""
+    return COREELEC[0] | {
+        "tag_name": tag,
+        "html_url": f"https://github.com/example/player/releases/tag/{tag}",
+        "prerelease": prerelease,
+        "published_at": published_at,
+        "assets": [{"name": name} for name in (*files, "SHA256SUMS")],
+        "body": f"What is new in {tag}",
+    }
+
+
 class FakeGitHub:
     """GitHub: put in it what it should have, or change what it answers."""
 

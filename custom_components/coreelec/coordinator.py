@@ -10,6 +10,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+from .add_ons import AddOns, async_get_add_ons
 from .client import (
     CoreElecAuthError,
     CoreElecClient,
@@ -69,6 +70,7 @@ class CoreElecCoordinator(DataUpdateCoordinator[Reading]):
     def _async_refresh_finished(self) -> None:
         """Look at Kodi too, also after a reading that failed."""
         self.kodi.async_read()
+        self.kodi.async_read_add_ons()
 
     @override
     async def async_shutdown(self) -> None:
@@ -118,6 +120,7 @@ class Kodi:
         """Belong to this box."""
         # None means not known; a Kodi that is off or plays nothing is known.
         self.playback: Playback | None = None
+        self.add_ons: AddOns | None = None
         self._box = box
         self._session: KodiSession | None = None
         self._reading = False
@@ -142,6 +145,26 @@ class Kodi:
             self._async_read_until_current(),
             f"{self._box.name} - Kodi",
         )
+
+    @callback
+    def async_read_add_ons(self) -> None:
+        """Read the add-ons, next to what Kodi plays."""
+        self._box.config_entry.async_create_background_task(
+            self._box.hass, self.async_update_add_ons(), f"{self._box.name} - add-ons"
+        )
+
+    async def async_update_add_ons(self) -> None:
+        """Read the add-ons, if there is a session."""
+        if self._session is None:
+            return
+        try:
+            add_ons = await async_get_add_ons(self._session.async_request)
+        except CoreElecError as err:
+            LOGGER.debug("No add-ons from Kodi on %s: %s", self._box.name, err)
+            return
+        if add_ons != self.add_ons:
+            self.add_ons = add_ons
+            self._box.async_update_listeners()
 
     @callback
     def async_expect_start(self) -> None:
@@ -180,6 +203,7 @@ class Kodi:
                 session = KodiSession(self._async_announced, self._async_lost)
                 await self._box.client.async_connect_kodi(session)
                 self._session = session
+                self.async_read_add_ons()
             return await async_get_playback(self._session.async_request)
         except KodiOffError:
             return Playback(state=MediaPlayerState.OFF)

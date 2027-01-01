@@ -1,7 +1,8 @@
 """One JSON-RPC session with Kodi."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from itertools import count
 import json
 from typing import Any, Final, override
@@ -15,6 +16,15 @@ _DECODER: Final = json.JSONDecoder()
 
 class KodiError(CoreElecError):
     """Kodi refused a request."""
+
+
+@contextmanager
+def kodi_errors() -> Iterator[None]:
+    """Raise KodiError for an empty answer, which Kodi gives while it quits."""
+    try:
+        yield
+    except (LookupError, TypeError) as err:
+        raise KodiError(f"Kodi gave an incomplete answer: {err!r}") from err
 
 
 class KodiSession(asyncssh.SSHTCPSession[str]):

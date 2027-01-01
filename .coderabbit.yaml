@@ -35,7 +35,10 @@ reviews:
           JPEG, PNG and WebP may pass. A file is read from the box only in Kodi's folder
           for pictures, under a name that fully matches STORED in picture.py.
         - Only api.github.com is asked about updates, and only for the project that the
-          system on the box names. Nothing else about the box goes into that request.
+          system on the box names, or whose page the user entered. Nothing else about
+          the box goes into that request.
+        - An entity in a subentry never has the device_info of the box: Home Assistant
+          then moves the box there and deletes its other entities. See AddOnUpdate.
         - Every failure in the config flow ends in a message that tells the user what
           to do. Flag a message that is untrue in some case that leads to it.
         - A value the box did not give is None, never 0.

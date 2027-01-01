@@ -197,6 +197,12 @@ FORMATS = (
     ),
 )
 
+ADD_ON_UPDATES = SensorEntityDescription(
+    key="add_on_updates",
+    translation_key="add_on_updates",
+    state_class=SensorStateClass.MEASUREMENT,
+)
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -205,7 +211,10 @@ async def async_setup_entry(
 ) -> None:
     """Create format sensors and known ones now, each new one with its first value."""
     async_add_entities(FormatSensor(entry.runtime_data, sensor) for sensor in FORMATS)
-    waiting = [CoreElecSensor(entry.runtime_data, sensor) for sensor in SENSORS]
+    waiting: list[SensorEntity] = [
+        *(CoreElecSensor(entry.runtime_data, sensor) for sensor in SENSORS),
+        AddOnUpdates(entry.runtime_data, ADD_ON_UPDATES),
+    ]
     registry = er.async_get(hass)
     known = {
         old.unique_id
@@ -243,6 +252,25 @@ class CoreElecSensor(CoreElecEntity, SensorEntity):
     def native_value(self) -> StateType | datetime:
         """Return the value from the latest reading."""
         return self.entity_description.value_fn(self.coordinator.data)
+
+
+class AddOnUpdates(CoreElecEntity, SensorEntity):
+    """How many add-ons wait for an update."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    @override
+    def available(self) -> bool:
+        """Tell if Kodi has a number that is right."""
+        return super().available and self.native_value is not None
+
+    @property
+    @override
+    def native_value(self) -> int | None:
+        """Return the number, if Kodi leaves the updates to the user."""
+        add_ons = self.coordinator.kodi.add_ons
+        return add_ons.waiting if add_ons else None
 
 
 class FormatSensor(KodiEntity, SensorEntity):

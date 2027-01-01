@@ -4,16 +4,27 @@ import asyncio
 from collections.abc import Mapping
 from typing import Any, Final, override
 
+from aiohttp import ClientError
 import probatio
 
 from homeassistant.config_entries import (
     SOURCE_USER,
     SOURCE_ZEROCONF,
     ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
+    ConfigSubentryFlow,
+    SubentryFlowResult,
 )
-from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
+from homeassistant.const import (
+    CONF_HOST,
+    CONF_PASSWORD,
+    CONF_PORT,
+    CONF_URL,
+    CONF_USERNAME,
+)
+from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     TextSelector,
     TextSelectorConfig,
@@ -21,6 +32,7 @@ from homeassistant.helpers.selector import (
 )
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
+from .add_ons import AddOns, zip_of
 from .client import (
     CoreElecAuthError,
     CoreElecClient,
@@ -29,14 +41,19 @@ from .client import (
     async_get_host_key,
 )
 from .const import (
+    ADD_ON,
+    CONF_ADD_ONS,
     CONF_HOST_KEY,
+    CONF_PROJECT,
     DEFAULT_PASSWORD,
     DEFAULT_PORT,
     DEFAULT_USERNAME,
     DOMAIN,
     LOGGER,
 )
+from .coordinator import CoreElecConfigEntry
 from .probe import COMMAND, NotCoreElecError, Reading, parse
+from .releases import Release, async_get_releases, github_project, releases_with
 
 PASSWORD_SCHEMA: Final = probatio.Schema(
     {
@@ -51,6 +68,14 @@ LOGIN_SCHEMA: Final = probatio.Schema(
         probatio.Required(CONF_PORT, default=DEFAULT_PORT): probatio.Port(),
         probatio.Required(CONF_USERNAME, default=DEFAULT_USERNAME): str,
         **PASSWORD_SCHEMA.schema,
+    }
+)
+
+PAGE_SCHEMA: Final = probatio.Schema(
+    {
+        probatio.Required(CONF_URL): TextSelector(
+            TextSelectorConfig(type=TextSelectorType.URL)
+        ),
     }
 )
 
@@ -88,6 +113,15 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         """Start without knowing anything about the box."""
         self._known: Mapping[str, Any] = {CONF_HOST_KEY: None}
+
+    @classmethod
+    @callback
+    @override
+    def async_get_supported_subentry_types(
+        cls, config_entry: ConfigEntry
+    ) -> dict[str, type[ConfigSubentryFlow]]:
+        """Let the user add the pages of add-ons to a box."""
+        return {ADD_ON: AddOnFlow}
 
     @override
     async def async_step_user(
@@ -262,3 +296,78 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
                 entry, data=data, reason="already_configured"
             )
         return self.async_update_reload_and_abort(entry, data=data)
+
+
+class AddOnFlow(ConfigSubentryFlow):
+    """Adds the GitHub page that an add-on on the box came from."""
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Ask for the page, and find the add-ons that it has zip files for."""
+        entry: CoreElecConfigEntry = self._get_entry()
+        if (add_ons := await _async_get_add_ons(entry)) is None:
+            return self.async_abort(reason="add_ons_unknown")
+        if user_input is None:
+            return self._show_form({}, None)
+
+        project = github_project(user_input[CONF_URL].strip())
+        if project is None:
+            return self._show_form(user_input, "not_github")
+        try:
+            releases = await async_get_releases(self.hass, project)
+        except ClientError, TimeoutError:
+            return self._show_form(user_input, "no_answer")
+        names = _with_zip_file(add_ons, releases)
+        if not names:
+            return self._show_form(user_input, "no_zip_file")
+        return self._save(entry, project, names)
+
+    def _save(
+        self, entry: CoreElecConfigEntry, project: str, names: dict[str, str]
+    ) -> SubentryFlowResult:
+        """Save a new page, or which add-ons a saved one is for now."""
+        title = ", ".join(names.values())
+        for page in entry.get_subentries_of_type(ADD_ON):
+            if page.unique_id == project.lower():
+                return self.async_update_reload_and_abort(
+                    entry,
+                    page,
+                    title=title,
+                    data_updates={CONF_ADD_ONS: names},
+                    reason="already_configured",
+                    reload_even_if_entry_is_unchanged=False,
+                )
+        return self.async_create_entry(
+            title=title,
+            data={CONF_PROJECT: project, CONF_ADD_ONS: names},
+            unique_id=project.lower(),
+        )
+
+    def _show_form(
+        self, user_input: dict[str, Any], error: str | None
+    ) -> SubentryFlowResult:
+        return self.async_show_form(
+            step_id="user",
+            data_schema=self.add_suggested_values_to_schema(PAGE_SCHEMA, user_input),
+            errors={"base": error} if error else {},
+        )
+
+
+async def _async_get_add_ons(entry: CoreElecConfigEntry) -> AddOns | None:
+    """Return the add-ons on a box, or None if they are not known now."""
+    if entry.state is not ConfigEntryState.LOADED:
+        return None
+    kodi = entry.runtime_data.kodi
+    # The user can have installed the add-on just now.
+    await kodi.async_update_add_ons()
+    return kodi.add_ons
+
+
+def _with_zip_file(add_ons: AddOns, releases: list[Release]) -> dict[str, str]:
+    """Return the names of the add-ons with a file and a version in these, by ID."""
+    return {
+        add_on_id: add_on.name
+        for add_on_id, add_on in add_ons.installed.items()
+        if releases_with(zip_of(add_on_id), releases)
+    }
