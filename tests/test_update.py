@@ -190,6 +190,14 @@ async def test_newer_system(
             "22.0-Example_20261228.2",
         ),
         (DAYS, "22.0-Example_20261228.2", "2026-12-28T20:10Z", ARM64, None),
+        # The first build of the day was taken off the page.
+        (
+            DAYS[:1],
+            "22.0-Example_20261228",
+            "2026-12-28T08:30Z",
+            ARM64,
+            "22.0-Example_20261228.2",
+        ),
         (
             BUILDS,
             "22.0-Piers-example_20261225103141",

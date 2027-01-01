@@ -26,7 +26,7 @@ INTERVAL: Final = timedelta(hours=12)
 RETRY: Final = timedelta(hours=1)
 
 # Some builders have only this number in both the version and the name of the file.
-BUILD_NUMBER: Final = re.compile(r"\d{8,}")
+BUILD_NUMBER: Final = re.compile(r"\d{8,}(?:\.\d+)*")
 # A tag that is a version, such as v1.2.0 or release-1.2.0.
 VERSION_TAG: Final = re.compile(r"(?:v|release)?[\W_]*(\d.*)", re.IGNORECASE)
 # How add-ons mark a version that is not finished, such as 1.2.0~beta3.
@@ -175,7 +175,11 @@ def _releases_of(version: str, releases: list[Release]) -> list[Release]:
     number = BUILD_NUMBER.search(version)
     if same or number is None:
         return same
-    return [one for one in releases if any(number[0] in name for name in one.versions)]
+    return [
+        one
+        for one in releases
+        if any(number[0] in BUILD_NUMBER.findall(name) for name in one.versions)
+    ]
 
 
 def _parts(version: str) -> list[str]:
