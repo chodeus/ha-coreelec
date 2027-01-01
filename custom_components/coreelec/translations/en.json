@@ -123,6 +123,9 @@
         "name": "Video format",
         "state": { "not_playing": "Not playing" }
       }
+    },
+    "update": {
+      "system": { "name": "System update" }
     }
   },
   "exceptions": {

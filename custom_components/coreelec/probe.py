@@ -10,6 +10,7 @@ from homeassistant.helpers.device_registry import format_mac
 from homeassistant.util import dt as dt_util
 
 from .client import CoreElecError
+from .releases import github_project
 
 # Both make the same announcement on the network, so discovery finds both.
 SYSTEMS: Final = ("coreelec", "libreelec")
@@ -38,6 +39,7 @@ grep -Hs "" /etc/os-release /proc/device-tree/model /proc/device-tree/coreelec-d
 grep -Hs "^cpu " /proc/stat
 df -Pk /storage | sed "s/^/storage:/"
 stat -c %Y /storage/.kodi/temp/kodi_crashlog_*.log 2>/dev/null | sed "s/^/crash:/"
+stat -c %Y /etc/os-release | sed "s/^/built:/"
 systemctl list-units --type=service --state=running,failed --plain --no-legend \
 | sed "s/^/service:/"
 """
@@ -48,12 +50,24 @@ class NotCoreElecError(CoreElecError):
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
+class Build:
+    """Where the system on a box comes from."""
+
+    system: str
+    # The type of box, such as "Amlogic-no.aarch64".
+    kind: str
+    project: str
+    at: datetime
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
 class Reading:
     """One look at the box; None is a value the box did not give."""
 
     macs: tuple[str, ...]
     model: str
     version: str
+    build: Build | None
 
     # Counters since the box started. Usage and rates come from two readings.
     boot_id: str
@@ -128,6 +142,7 @@ def parse(output: str, previous: Reading | None = None) -> Reading:
         macs=tuple(map(format_mac, _first_lines(files, "/address"))),
         model=_model(files) or system["NAME"],
         version=system["VERSION"],
+        build=_build(system, files["built"]),
         boot_id=boot_id,
         uptime=uptime,
         cpu_busy=cpu_busy,
@@ -157,6 +172,21 @@ def parse(output: str, previous: Reading | None = None) -> Reading:
         # No services at all means systemctl failed: sshd itself is one.
         running_services=services.count("running") if services else None,
         failed_services=services.count("failed") if services else None,
+    )
+
+
+def _build(system: dict[str, str], built: list[str]) -> Build | None:
+    """Return where the system comes from; None without a page on GitHub."""
+    project = github_project(system.get("BUG_REPORT_URL", ""))
+    # DISTRO_ARCH since version 22, COREELEC_ARCH or LIBREELEC_ARCH before.
+    kind = next((system[key] for key in system if key.endswith("_ARCH")), None)
+    if not (project and kind and built):
+        return None
+    return Build(
+        system=system["NAME"],
+        kind=kind,
+        project=project,
+        at=dt_util.utc_from_timestamp(int(built[0])),
     )
 
 

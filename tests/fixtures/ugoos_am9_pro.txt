@@ -72,6 +72,7 @@ storage:Filesystem           1024-blocks    Used Available Capacity Mounted on
 storage:/dev/CE_STORAGE       55413984    301284  52265420   1% /storage
 crash:1797391407
 crash:1798505263
+built:1798212770
 service:avahi-daemon.service               loaded active running Avahi Daemon
 service:bluetooth.service                  loaded active running Bluetooth service
 service:brcmfmac_sdio-firmware-aml.service loaded active running Attach /dev/ttyS1 to BlueZ stack using bcm43xx type

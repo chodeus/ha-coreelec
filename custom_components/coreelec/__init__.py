@@ -6,7 +6,12 @@ from homeassistant.core import HomeAssistant
 from .client import CoreElecClient
 from .coordinator import CoreElecConfigEntry, CoreElecCoordinator
 
-PLATFORMS = [Platform.BUTTON, Platform.MEDIA_PLAYER, Platform.SENSOR]
+PLATFORMS = [
+    Platform.BUTTON,
+    Platform.MEDIA_PLAYER,
+    Platform.SENSOR,
+    Platform.UPDATE,
+]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: CoreElecConfigEntry) -> bool:
