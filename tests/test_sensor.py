@@ -130,7 +130,9 @@ async def test_box_that_is_off_is_asked_once_a_minute(
 ) -> None:
     await hass.config_entries.async_setup(entry.entry_id)
     await box.stop()
-    await _wait(hass, 6)
+    # The lost connection itself can ask for one more reading.
+    for _ in range(2):
+        await _wait(hass, 6)
     await box.start()
 
     await _wait(hass, 6)
@@ -149,6 +151,7 @@ async def test_chip_temperature_is_not_the_rooms(
 
     assert {(entity.domain, entity.entity_category) for entity in entities} == {
         ("button", EntityCategory.CONFIG),
+        ("media_player", None),
         ("sensor", EntityCategory.DIAGNOSTIC),
     }
 
@@ -275,7 +278,7 @@ async def test_another_saved_box_at_the_address_is_not_shown_as_this_one(
     await _wait(hass)
 
     assert other.commands != []
-    assert {state for state, _ in _shown(hass).values()} == {STATE_UNAVAILABLE}
+    assert {state.state for state in hass.states.async_all()} == {STATE_UNAVAILABLE}
 
 
 async def test_box_off_when_home_assistant_starts(

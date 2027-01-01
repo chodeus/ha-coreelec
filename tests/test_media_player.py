@@ -1,0 +1,450 @@
+"""The player, as Home Assistant shows it."""
+
+import asyncio
+from datetime import timedelta
+import logging
+from typing import Any
+
+import pytest
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
+
+from custom_components.coreelec import client as client_module
+from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.core import HassJob, HomeAssistant, callback
+from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.util import dt as dt_util
+from homeassistant.util.async_ import get_scheduled_timer_handles
+
+from .fake_box import OUTPUT, FakeBox, with_line
+
+PLAYER = "media_player.ugoos_am9_pro"
+
+FILM = {
+    "state": "playing",
+    "media_content_type": "movie",
+    "media_title": "Test Movie",
+    "media_duration": 300,
+    "media_position": 1,
+}
+
+
+def _shown(hass: HomeAssistant) -> dict[str, Any]:
+    """Return the state of the player, and what it shows about what plays."""
+    player = hass.states.get(PLAYER)
+    assert player is not None
+    media = {
+        name: value
+        for name, value in player.attributes.items()
+        if name.startswith("media_") and name != "media_position_updated_at"
+    }
+    return {"state": player.state, **media}
+
+
+async def _set_up(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def _wait(hass: HomeAssistant, seconds: int) -> None:
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=seconds))
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+def _states_from_now_on(hass: HomeAssistant) -> list[str]:
+    """Return a list that gets each new state of the player."""
+    states: list[str] = []
+    async_track_state_change_event(
+        hass,
+        PLAYER,
+        callback(lambda event: states.append(event.data["new_state"].state)),
+    )
+    return states
+
+
+async def _until(hass: HomeAssistant, **expected: Any) -> None:
+    """Wait until the player shows this; time out if it never does."""
+    changed = asyncio.Event()
+    stop = async_track_state_change_event(
+        hass, PLAYER, callback(lambda _: changed.set())
+    )
+    async with asyncio.timeout(2):
+        while not expected.items() <= _shown(hass).items():
+            changed.clear()
+            await changed.wait()
+    stop()
+
+
+@pytest.mark.parametrize(
+    ("what", "shown"),
+    [
+        ("theme", {"state": "idle"}),
+        (
+            "episode",
+            {
+                "state": "playing",
+                "media_content_type": "tvshow",
+                "media_title": "Die offene Tür",
+                "media_series_title": "Test Series",
+                "media_season": "0",
+                "media_episode": "1",
+                "media_duration": 300,
+                "media_position": 1,
+            },
+        ),
+        (
+            "song",
+            {
+                "state": "playing",
+                "media_content_type": "music",
+                "media_title": "Öffnung",
+                "media_artist": "Test Artist",
+                "media_album_name": "Test Album",
+                "media_duration": 200,
+                "media_position": 1,
+            },
+        ),
+    ],
+)
+async def test_what_plays(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    what: str,
+    shown: dict[str, Any],
+) -> None:
+    box.kodi.play(what)
+
+    await _set_up(hass, entry)
+
+    assert _shown(hass) == shown
+
+
+async def test_player_that_is_added_after_kodi_was_read(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    box.kodi.play("film")
+    add_entities = hass.config_entries.async_forward_entry_setups
+
+    async def add_entities_late(*args: Any) -> None:
+        await hass.async_block_till_done(wait_background_tasks=True)
+        await add_entities(*args)
+
+    monkeypatch.setattr(
+        hass.config_entries, "async_forward_entry_setups", add_entities_late
+    )
+
+    await hass.config_entries.async_setup(entry.entry_id)
+
+    assert _shown(hass) == FILM
+
+
+async def test_player_follows_kodi_at_once(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    await _set_up(hass, entry)
+
+    box.kodi.play("film")
+    await _until(hass, **FILM)
+
+    box.kodi.answers["Player.GetProperties"]["speed"] = 0
+    box.kodi.announce("Player.OnPause")
+    await _until(hass, **{**FILM, "state": "paused"})
+
+    box.kodi.end()
+    await _until(hass, state="idle")
+    assert _shown(hass) == {"state": "idle"}
+    assert len(box.commands) == 1
+
+
+async def test_news_during_a_read_is_not_lost(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    await _set_up(hass, entry)
+    last_question = "Player.GetProperties"
+    box.kodi.after[last_question] = lambda: box.kodi.play("film")
+
+    box.kodi.play("episode")
+
+    await _until(hass, media_title="Die offene Tür")
+    await _until(hass, media_title="Test Movie")
+
+
+async def test_film_that_ends_during_a_read(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.play("film")
+    await _set_up(hass, entry)
+    states = _states_from_now_on(hass)
+    box.kodi.after["Player.GetActivePlayers"] = box.kodi.end
+
+    box.kodi.announce("Player.OnSeek")
+
+    await _until(hass, state="idle")
+    assert states == ["idle"]
+
+
+@pytest.mark.parametrize("question", ["Player.GetActivePlayers", "XBMC.GetInfoLabels"])
+async def test_kodi_that_quits_during_a_read(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, question: str
+) -> None:
+    box.kodi.play("film")
+    await _set_up(hass, entry)
+    states = _states_from_now_on(hass)
+    box.kodi.after[question] = box.kodi.quit
+
+    box.kodi.announce("Player.OnSeek")
+
+    await _until(hass, state="off")
+    assert states == ["off"]
+
+
+async def test_title_that_changes_without_an_announcement(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.play("film")
+    await _set_up(hass, entry)
+    box.kodi.answers["XBMC.GetInfoLabels"]["VideoPlayer.Title"] = "Next Programme"
+
+    await _wait(hass, 61)
+
+    assert _shown(hass)["media_title"] == "Next Programme"
+
+
+async def test_only_a_jump_gives_a_new_position(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.play("film")
+    await _set_up(hass, entry)
+    before = hass.states.get(PLAYER)
+    time = box.kodi.answers["Player.GetProperties"]["time"]
+
+    time["seconds"] = 2
+    await _wait(hass, 61)
+    assert hass.states.get(PLAYER) == before
+
+    time["minutes"] = 2
+    box.kodi.announce("Player.OnSeek")
+    await _until(hass, media_position=122)
+
+
+@pytest.mark.parametrize("another_reading_comes_first", [False, True])
+async def test_picture_mode_is_read_soon_after_a_film_starts(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    another_reading_comes_first: bool,
+) -> None:
+    await _set_up(hass, entry)
+    await _wait(hass, 6)
+
+    box.kodi.play("film")
+    await _until(hass, state="playing")
+    if another_reading_comes_first:
+        await entry.runtime_data.async_refresh()
+    source = "/sys/class/amhdmitx/amhdmitx0/hdmi_hdr_status"
+    box.output = with_line(OUTPUT, source, "HDR10-GAMMA_ST2084")
+    assert hass.states.get("sensor.ugoos_am9_pro_hdr_type").state == "sdr"
+    await _wait(hass, 6)
+
+    assert hass.states.get("sensor.ugoos_am9_pro_hdr_type").state == "hdr10"
+
+
+async def test_only_one_extra_reading_waits(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    def waiting() -> int:
+        timers = get_scheduled_timer_handles(hass.loop)
+        jobs = [job for timer in timers if not timer.cancelled() for job in timer._args]
+        names = [job.name for job in jobs if isinstance(job, HassJob)]
+        return names.count(f"{entry.title} - extra reading")
+
+    await _set_up(hass, entry)
+    assert waiting() == 1
+
+    box.kodi.play("film")
+    await _until(hass, state="playing")
+    assert waiting() == 1
+
+    box.kodi.end()
+    await _until(hass, state="idle")
+    assert waiting() == 1
+
+    await hass.config_entries.async_unload(entry.entry_id)
+    assert waiting() == 0
+
+
+async def test_kodi_quits_and_starts_again(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    box.kodi.play("film")
+    await _set_up(hass, entry)
+    await _wait(hass, 6)
+    caplog.clear()
+
+    box.kodi.quit()
+    await _until(hass, state="off")
+    assert _shown(hass) == {"state": "off"}
+
+    box.kodi.start()
+    await _wait(hass, 6)
+    assert _shown(hass) == {"state": "idle"}
+    assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
+
+
+@pytest.mark.parametrize("is_polled", [True, False])
+async def test_kodi_that_stays_off_is_looked_for_once_a_minute(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, is_polled: bool
+) -> None:
+    """The user can switch polling off in Home Assistant; the player needs none."""
+    hass.config_entries.async_update_entry(entry, pref_disable_polling=not is_polled)
+    box.kodi.quit()
+    await _set_up(hass, entry)
+
+    for _ in range(20):
+        await _wait(hass, 6)
+    assert _shown(hass) == {"state": "off"}
+    assert len(box.commands) == 13
+
+    box.kodi.start()
+    await _wait(hass, 61)
+    assert _shown(hass) == {"state": "idle"}
+    assert len(box.commands) == 14
+    await _wait(hass, 61)
+    assert len(box.commands) == (15 if is_polled else 14)
+
+    box.kodi.quit()
+    await _until(hass, state="off")
+    box.kodi.start()
+    await _wait(hass, 6)
+    assert _shown(hass) == {"state": "idle"}
+
+
+async def test_kodi_is_found_soon_after_the_box_restarted(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.quit()
+    await _set_up(hass, entry)
+    for _ in range(20):
+        await _wait(hass, 6)
+
+    box.output = with_line(OUTPUT, "/proc/sys/kernel/random/boot_id", "another-boot")
+    await _wait(hass, 61)
+    await _wait(hass, 6)
+    box.kodi.start()
+    await _wait(hass, 6)
+
+    assert _shown(hass) == {"state": "idle"}
+
+
+async def test_lost_connection_is_back_within_seconds(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.play("film")
+    await _set_up(hass, entry)
+    await _wait(hass, 6)
+
+    await box.restart()
+    await _until(hass, state=STATE_UNAVAILABLE)
+    await _wait(hass, 6)
+
+    assert _shown(hass) == FILM
+
+
+@pytest.mark.parametrize("is_polled", [True, False])
+async def test_box_off_and_on_again(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, is_polled: bool
+) -> None:
+    hass.config_entries.async_update_entry(entry, pref_disable_polling=not is_polled)
+    await _set_up(hass, entry)
+
+    await box.stop()
+    for _ in range(3):
+        await _wait(hass, 61)
+    assert _shown(hass) == {"state": STATE_UNAVAILABLE}
+
+    await box.start()
+    await _wait(hass, 61)
+    assert _shown(hass) == {"state": "idle"}
+
+
+@pytest.mark.parametrize("is_polled", [True, False])
+async def test_refused_password_is_not_tried_again(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, is_polled: bool
+) -> None:
+    hass.config_entries.async_update_entry(entry, pref_disable_polling=not is_polled)
+    await _set_up(hass, entry)
+
+    box.password = "changed"
+    await box.restart()
+    box.passwords_seen.clear()
+    for _ in range(5):
+        await _wait(hass, 61)
+
+    assert len(box.passwords_seen) == 1
+
+
+async def test_box_that_lets_nobody_in_to_kodi(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.is_allowed = False
+
+    await _set_up(hass, entry)
+
+    assert _shown(hass) == {"state": STATE_UNAVAILABLE}
+    assert hass.states.get("sensor.ugoos_am9_pro_memory_usage").state == "32.1"
+
+
+async def test_kodi_that_does_not_answer(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await _set_up(hass, entry)
+    await _wait(hass, 6)
+    box.kodi.is_stuck = True
+    with monkeypatch.context() as stuck:
+        stuck.setattr(client_module, "TIMEOUT", 0.5)
+        box.kodi.announce("Player.OnPlay")
+        await _until(hass, state=STATE_UNAVAILABLE)
+
+    box.kodi.is_stuck = False
+    await _wait(hass, 6)
+    assert _shown(hass) == {"state": "idle"}
+    assert len(box.kodi.clients) == 1
+
+
+@pytest.mark.parametrize("question_waits", [False, True])
+async def test_unload_is_not_a_lost_kodi(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    caplog: pytest.LogCaptureFixture,
+    question_waits: bool,
+) -> None:
+    await _set_up(hass, entry)
+    if question_waits:
+        asked = asyncio.Event()
+        box.kodi.is_stuck = True
+        box.kodi.after["Player.GetActivePlayers"] = asked.set
+        box.kodi.announce("Player.OnPlay")
+        await asked.wait()
+    caplog.set_level(logging.DEBUG, "custom_components.coreelec")
+    caplog.clear()
+
+    await hass.config_entries.async_unload(entry.entry_id)
+
+    await box.wait_until_all_left()
+    assert _shown(hass) == {"state": STATE_UNAVAILABLE}
+    assert "custom_components.coreelec" not in {
+        record.name for record in caplog.records
+    }

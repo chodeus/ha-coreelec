@@ -1,6 +1,6 @@
 # CoreELEC for Home Assistant
 
-Shows how a CoreELEC box is doing, as sensors in Home Assistant: CPU, GPU, memory, storage, network, temperature, picture output, services and uptime. Two buttons restart Kodi or the whole box. It works over SSH and installs nothing on the box.
+Shows in Home Assistant what a CoreELEC box plays and how it is doing: a media player, and sensors for CPU, GPU, memory, storage, network, temperature, picture output, services and uptime. Two buttons restart Kodi or the whole box. It works over SSH and installs nothing on the box.
 
 ## Boxes
 
@@ -33,6 +33,14 @@ You need Home Assistant 2026.10.4 or newer.
 Home Assistant finds the box by itself. Go to **Settings > Devices & services**, choose **Add** on the CoreELEC box that was discovered, and enter its SSH password. CoreELEC's default password is already filled in.
 
 If the box is not offered, choose **Add integration**, then **CoreELEC**, and enter its IP address. A box where SSH was off is offered after its next restart.
+
+## Player
+
+The player shows what Kodi plays: the title with its series, season and episode, or with its artist and album, and the position. It follows what you do in Kodi at once, not once a minute like the sensors. When Kodi was off, it can take a minute.
+
+- **Any add-on or skin** can start the film, as long as Kodi itself plays it. When an add-on gives Kodi no title, the player shows the name of the file.
+- **Theme music** in the menus of Pendulum, PM4K and Una does not count as playing.
+- **Off** means that Kodi does not run, or that **Allow remote control from applications on this system** is off. Kodi has it on by default, in its settings under **Services > Control**.
 
 ## Sensors
 
@@ -69,7 +77,7 @@ There is no button that switches the box off, because the integration could not 
 
 ## Good to know
 
-- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with one fixed command, which changes nothing. Only the buttons change something, each with a fixed command of its own.
+- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with one fixed command and asks Kodi what it plays; neither changes anything. Only the buttons change something, each with a fixed command of its own.
 - It works inside your home network. Home Assistant connects straight to the box, so nothing has to be reachable from the internet: do not forward the SSH port of the box on your router.
 - The connection is encrypted, and the saved password is only sent to a device with the SSH host key of the box.
 - Home Assistant stores the password as readable text in its own configuration, as it does for other integrations.
