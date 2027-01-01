@@ -92,7 +92,7 @@
       "step": {
         "user": {
           "title": "Get told about updates of an add-on",
-          "description": "For an add-on that you installed from a zip file. One from a Kodi repository does not need this, because Kodi looks for its updates itself.",
+          "description": "For an add-on from a zip file whose page Home Assistant did not find itself, or got wrong. One from a Kodi repository does not need this, because Kodi looks for its updates itself.",
           "data": {
             "url": "GitHub page"
           },

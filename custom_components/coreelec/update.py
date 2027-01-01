@@ -5,17 +5,21 @@ from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 import re
-from typing import override
+from typing import Final, override
 
 from homeassistant.components.update import (
     UpdateEntity,
     UpdateEntityDescription,
     UpdateEntityFeature,
 )
-from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigSubentry
+from homeassistant.config_entries import (
+    SIGNAL_CONFIG_ENTRY_CHANGED,
+    ConfigEntryState,
+    ConfigSubentry,
+)
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -23,10 +27,14 @@ from .add_ons import zip_of
 from .const import ADD_ON, CONF_ADD_ONS, CONF_PROJECT, DOMAIN
 from .coordinator import CoreElecConfigEntry, CoreElecCoordinator
 from .entity import CoreElecEntity
+from .finder import FoundPage, PageFinder, found_pages
 from .probe import Build
 from .releases import Release, ReleaseCoordinator, find_update, releases_with
 
 PARALLEL_UPDATES = 0
+
+# In the unique ID of an add-on whose page was found, between the address and its ID.
+FOUND: Final = "zip_"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -46,9 +54,14 @@ async def async_setup_entry(
     entry: CoreElecConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Follow the releases of the system, and of the add-ons the user chose."""
+    """Follow the releases of the system, and of the add-ons from a zip file."""
     _follow_system(hass, entry, async_add_entities)
+    _remove_old_add_ons(hass, entry)
     _follow_add_ons(hass, entry, async_add_entities)
+    finder = PageFinder(hass, entry)
+    entry.async_on_unload(entry.runtime_data.async_add_listener(finder.async_look))
+    # Kodi can have told its add-ons before this was listening.
+    finder.async_look()
 
 
 @callback
@@ -70,7 +83,7 @@ def _follow_system(
     entry.async_on_unload(box.async_add_listener(_start_again))
     if build is None:
         return
-    releases = ReleaseCoordinator(hass, entry, build.project)
+    releases = _follow_project(hass, entry, build.project)
     waiting = [ReleaseUpdate(box, releases, _system(build))]
 
     @callback
@@ -79,8 +92,6 @@ def _follow_system(
             async_add_entities([waiting.pop()])
 
     entry.async_on_unload(releases.async_add_listener(_create))
-    # Not awaited: the box works without GitHub.
-    entry.async_create_background_task(hass, releases.async_refresh(), releases.name)
 
 
 @callback
@@ -89,31 +100,66 @@ def _follow_add_ons(
     entry: CoreElecConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Create the entities for each page that the user entered, or enters later."""
-    followed = set()
+    """Create the entities for each page that the user entered or that was found."""
+    box = entry.runtime_data
+    entered: set[str] = set()
+    found: dict[str, FoundPage] = {}
 
     @callback
     def _follow(*_: object) -> None:
-        for page in entry.get_subentries_of_type(ADD_ON):
-            if page.subentry_id in followed:
+        pages = found_pages(entry)
+        if any(pages.get(add_on_id) != page for add_on_id, page in found.items()):
+            # Only a new start takes entities away. This also runs while it unloads.
+            if entry.state is ConfigEntryState.LOADED:
+                hass.config_entries.async_schedule_reload(entry.entry_id)
+            return
+        for subentry in entry.get_subentries_of_type(ADD_ON):
+            if subentry.subentry_id in entered:
                 continue
-            followed.add(page.subentry_id)
-            releases = ReleaseCoordinator(hass, entry, page.data[CONF_PROJECT])
+            entered.add(subentry.subentry_id)
+            releases = _follow_project(hass, entry, subentry.data[CONF_PROJECT])
             async_add_entities(
-                [
-                    AddOnUpdate(entry.runtime_data, releases, add_on)
-                    for add_on in _add_ons(page)
-                ],
-                config_subentry_id=page.subentry_id,
+                [AddOnUpdate(box, releases, add_on) for add_on in _add_ons(subentry)],
+                config_subentry_id=subentry.subentry_id,
             )
-            entry.async_create_background_task(
-                hass, releases.async_refresh(), releases.name
-            )
+        for add_on_id, page in pages.items():
+            if add_on_id in found:
+                continue
+            found[add_on_id] = page
+            releases = _follow_project(hass, entry, page.project)
+            add_on = _add_on(f"{FOUND}{add_on_id}", add_on_id, page.name)
+            async_add_entities([ReleaseUpdate(box, releases, add_on)])
 
     entry.async_on_unload(
         async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _follow)
     )
     _follow()
+
+
+@callback
+def _remove_old_add_ons(hass: HomeAssistant, entry: CoreElecConfigEntry) -> None:
+    """Forget the entities of add-ons that are gone, or whose page the user entered."""
+    start = f"{entry.unique_id}_{FOUND}"
+    found = {f"{start}{add_on_id}" for add_on_id in found_pages(entry)}
+    entities = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(entities, entry.entry_id):
+        if entity.unique_id.startswith(start) and entity.unique_id not in found:
+            entities.async_remove(entity.entity_id)
+
+
+@callback
+def _follow_project(
+    hass: HomeAssistant, entry: CoreElecConfigEntry, project: str
+) -> ReleaseCoordinator:
+    """Ask for the releases of a project now and twice a day, once for all add-ons."""
+    followed = entry.runtime_data.releases
+    if project not in followed:
+        releases = followed[project] = ReleaseCoordinator(hass, entry, project)
+        # Not awaited: the box works without GitHub.
+        entry.async_create_background_task(
+            hass, releases.async_refresh(), releases.name
+        )
+    return followed[project]
 
 
 def _system(build: Build) -> ReleaseDescription:
@@ -134,17 +180,22 @@ def _system(build: Build) -> ReleaseDescription:
 def _add_ons(page: ConfigSubentry) -> list[ReleaseDescription]:
     """Describe the add-ons that a page has files for."""
     return [
-        ReleaseDescription(
-            # The ID of an add-on can have an underscore in it, but no slash.
-            key=f"{page.unique_id}/{add_on_id}",
-            translation_key="add_on",
-            translation_placeholders={"name": name},
-            title=name,
-            file=zip_of(add_on_id),
-            installed_fn=partial(_installed_add_on, add_on_id),
-        )
+        # The ID of an add-on can have an underscore in it, but no slash.
+        _add_on(f"{page.unique_id}/{add_on_id}", add_on_id, name)
         for add_on_id, name in page.data[CONF_ADD_ONS].items()
     ]
+
+
+def _add_on(key: str, add_on_id: str, name: str) -> ReleaseDescription:
+    """Describe an add-on."""
+    return ReleaseDescription(
+        key=key,
+        translation_key="add_on",
+        translation_placeholders={"name": name},
+        title=name,
+        file=zip_of(add_on_id),
+        installed_fn=partial(_installed_add_on, add_on_id),
+    )
 
 
 def _installed_add_on(add_on_id: str, box: CoreElecCoordinator) -> str | None:

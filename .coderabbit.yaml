@@ -24,7 +24,7 @@ reviews:
         and shows and controls what Kodi on it plays.
         - Commands run as root on the box. Each one stays a constant: flag anything
           typed by a user, or read from the box, that gets into one. COMMAND in
-          probe.py only reads.
+          probe.py and COMMAND in finder.py only read.
         - The password goes only to the box whose host key was saved, or to a new
           address that the user submitted: the box shows its host key nowhere, so there
           is nothing to compare it with. Another key at the address of a saved box needs
@@ -34,9 +34,17 @@ reviews:
         - A picture that the player serves runs in Home Assistant's own web page: only
           JPEG, PNG and WebP may pass. A file is read from the box only in Kodi's folder
           for pictures, under a name that fully matches STORED in picture.py.
-        - Only api.github.com is asked about updates, and only for the project that the
-          system on the box names, or whose page the user entered. Nothing else about
-          the box goes into that request.
+        - Only api.github.com is asked about updates: for the projects that the system
+          and the add-ons from a zip file on the box name, for copies of these, for
+          projects named like such an add-on, and for pages that the user entered.
+          Nothing else about the box goes into a request.
+        - A page that was not entered by the user counts only if it has the version on
+          the box: another variant of an add-on can have the same ID. A page that the
+          add-on does not name must be the only one of those asked that has it, or the
+          page from before. Popular projects have dozens of copies, so only the best
+          known ones are asked. Only a newer version that is on no page, such as a test
+          build, keeps the page from before without having it. A page that had the
+          version stays when it deletes that release later.
         - An entity in a subentry never has the device_info of the box: Home Assistant
           then moves the box there and deletes its other entities. See AddOnUpdate.
         - Every failure in the config flow ends in a message that tells the user what

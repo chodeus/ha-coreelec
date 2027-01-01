@@ -84,14 +84,18 @@ Home Assistant looks at the GitHub pages below when it starts, twice a day after
 
 **System update** is for CoreELEC itself. A build names the GitHub page that it was made from, so this works for an official and for a custom build. The notice appears once that page has a release for your type of box. The **System version** sensor shows what is installed.
 
-**Add-ons from a zip file**, such as a Plex player, need their GitHub page once:
+**Add-ons from a zip file**, such as a Plex player: Home Assistant looks for their GitHub page itself. It tries the page that the add-on names, then the copies (forks) of that page and the projects that have the ID of the add-on as their name. A page counts only if it has a release with the version on your box. With a newer version that is on no page, such as a test build, the notices go on with the page that was found before. With many such add-ons, the first search can take a few hours.
+
+When it has found the page, the add-on gets its own entity on the page of the box, such as **Example Player update**. Look whose page it is before you install a file from it: anyone can give a project the ID of an add-on as its name.
+
+If an add-on gets no entity, enter its page once:
 
 1. Go to **Settings > Devices & services > CoreELEC** and choose **Add Kodi add-on**.
 2. Paste the address of the page that the zip file came from, such as `https://github.com/owner/project`.
 
-It works for releases with a zip file that has the ID and the version of an add-on on your box in its name, such as `script.example-1.2.3.zip`. Without the version in its name, the tag of the release must be the version, such as `v1.2.3`. This does not work for a repository add-on, such as `repository.example`.
+Both ways need releases with a zip file that has the ID and the version of the add-on in its name, such as `script.example-1.2.3.zip`. Without the version in its name, the tag of the release must be the version, such as `v1.2.3`. This does not work for a repository add-on, such as `repository.example`.
 
-If you install another add-on from the same page later, add the page again. To stop the notices, open the menu with the three dots next to the add-on on the page of the integration and choose **Delete**.
+A page that you enter replaces the one that was found. If you install another add-on from it later, and that one gets no entity, add the page again. To take a page away, open the menu with the three dots next to it on the page of the integration and choose **Delete**; Home Assistant then looks for a page itself again. To stop a notice, disable its entity.
 
 **Add-ons from a Kodi repository** need nothing, because Kodi looks for their updates itself, and installs them unless you changed that. If you set **Updates** to **Notify, but don't install updates** in Kodi's settings, under **System > Add-ons**, the sensor **Add-on updates** shows how many wait.
 
@@ -136,7 +140,8 @@ cards:
 
 ## Good to know
 
-- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with one fixed command, asks Kodi what it plays, which add-ons it has and what it does with their updates, and fetches Kodi's copy of the poster; none of this changes anything. Only the controls of the player and the buttons do, when you use them.
+- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with two fixed commands, asks Kodi what it plays, which add-ons it has and what it does with their updates, and fetches Kodi's copy of the poster; none of this changes anything. Only the controls of the player and the buttons do, when you use them.
+- For the update notices, Home Assistant asks GitHub about the projects that your system and your add-ons from a zip file name, and searches there for the IDs of these add-ons. Nothing else about the box is sent.
 - It works inside your home network. Home Assistant connects straight to the box, so nothing has to be reachable from the internet: do not forward the SSH port of the box on your router.
 - The connection is encrypted, and the saved password is only sent to a device with the SSH host key of the box.
 - Home Assistant stores the password as readable text in its own configuration, as it does for other integrations.

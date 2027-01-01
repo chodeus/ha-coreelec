@@ -128,7 +128,7 @@ async def test_box_is_read_twice_at_first_and_then_once_a_minute(
 
     for seconds in (3, 6, 50, 61):
         await _wait(hass, seconds)
-        readings.append(len(box.commands))
+        readings.append(box.readings)
 
     assert readings == [1, 2, 2, 3]
 

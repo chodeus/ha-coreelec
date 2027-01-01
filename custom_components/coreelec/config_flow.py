@@ -293,7 +293,7 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_create_entry(title=reading.model, data=data)
         if self.source in (SOURCE_USER, SOURCE_ZEROCONF):
             return self.async_update_reload_and_abort(
-                entry, data=data, reason="already_configured"
+                entry, data_updates=data, reason="already_configured"
             )
         return self.async_update_reload_and_abort(entry, data=data)
 

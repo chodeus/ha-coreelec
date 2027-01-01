@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from http import HTTPStatus
 import re
-from typing import Final, override
+from typing import Any, Final, override
 
 from aiohttp import ClientError, ClientTimeout
 
@@ -18,8 +18,13 @@ from .const import LOGGER
 GITHUB: Final = re.compile(
     r"(?:https?://)?(?:www\.)?github\.com/([\w.-]+/[\w.-]+)", re.IGNORECASE
 )
+API: Final = "https://api.github.com"
 # 100 is the most that GitHub lists at once; old types of boxes are far back.
-RELEASES: Final = "https://api.github.com/repos/{}/releases?per_page=100"
+RELEASES: Final = "/repos/{}/releases?per_page=100"
+COPIES: Final = "/repos/{}/forks?sort=stargazers&per_page=100"
+SEARCH: Final = "/search/repositories"
+# Private or deleted, or blocked because its owner had no right to what is in it.
+GONE: Final = (HTTPStatus.NOT_FOUND, HTTPStatus.UNAVAILABLE_FOR_LEGAL_REASONS)
 TIMEOUT: Final = ClientTimeout(total=30)
 # GitHub answers 60 questions an hour from one address.
 INTERVAL: Final = timedelta(hours=12)
@@ -98,6 +103,27 @@ def releases_with(file: re.Pattern[str], releases: list[Release]) -> list[Releas
     ]
 
 
+def has_version(
+    file: re.Pattern[str], releases: list[Release], version: str, *, exactly: bool
+) -> bool:
+    """Tell if one of such files is this version, by its name or by its release."""
+    for release in releases:
+        tag = VERSION_TAG.match(release.tag)
+        for found in filter(None, map(file.fullmatch, release.files)):
+            name = found[1] or (tag[1] if tag else "")
+            if name and (
+                _parts(name) == _parts(version)
+                or (not exactly and _says_more(name, version))
+            ):
+                return True
+    return False
+
+
+def is_lower(version: str, than: str) -> bool:
+    """Tell if a version has a lower number, or the same one but is less finished."""
+    return _rank(version) < _rank(than)
+
+
 def find_update(
     releases: list[Release], version: str, built_at: datetime | None
 ) -> Release | None:
@@ -138,14 +164,6 @@ def find_update(
 
 async def async_get_releases(hass: HomeAssistant, project: str) -> list[Release]:
     """Ask GitHub for the newest releases of a project."""
-    address = RELEASES.format(project)
-    session = async_get_clientsession(hass)
-    async with session.get(address, timeout=TIMEOUT) as response:
-        if response.status == HTTPStatus.NOT_FOUND:
-            # The project is private or gone, which is nothing to warn about.
-            return []
-        response.raise_for_status()
-        answer = await response.json()
     return [
         Release(
             tag=release["tag_name"],
@@ -155,8 +173,37 @@ async def async_get_releases(hass: HomeAssistant, project: str) -> list[Release]
             url=release["html_url"],
             notes=release["body"] or "",
         )
-        for release in answer
+        for release in await _async_ask(hass, RELEASES.format(project)) or []
     ]
+
+
+async def async_get_copies(hass: HomeAssistant, project: str) -> list[str]:
+    """Ask GitHub for the copies of a project that someone changed, best known first."""
+    return [
+        copy["full_name"]
+        for copy in await _async_ask(hass, COPIES.format(project)) or []
+        if (copy["pushed_at"] or "") > copy["created_at"]
+    ]
+
+
+async def async_get_namesakes(hass: HomeAssistant, name: str) -> list[str]:
+    """Ask GitHub for the projects that have exactly this name; copies do not count."""
+    answer = await _async_ask(hass, SEARCH, q=f"{name} in:name") or {"items": []}
+    return [
+        project["full_name"]
+        for project in answer["items"]
+        if project["name"].lower() == name.lower()
+    ]
+
+
+async def _async_ask(hass: HomeAssistant, path: str, **params: str) -> Any:
+    """Return the answer of GitHub, or None for a project that is gone."""
+    session = async_get_clientsession(hass)
+    async with session.get(API + path, params=params, timeout=TIMEOUT) as response:
+        if response.status in GONE:
+            return None
+        response.raise_for_status()
+        return await response.json()
 
 
 def _versions(file: re.Pattern[str], release: Release) -> tuple[str, ...]:
@@ -191,6 +238,12 @@ def _releases_of(version: str, releases: list[Release]) -> list[Release]:
 def _parts(version: str) -> list[str]:
     """Return a version without its signs: GitHub changes a ~ in the name of a file."""
     return re.findall(r"\d+|[^\W\d_]+", version.lower())
+
+
+def _says_more(name: str, version: str) -> bool:
+    """Tell if a name is this version and more, such as 1.2.0+matrix.1 for 1.2.0."""
+    added, own = (_parts(one.lstrip("0123456789.")) for one in (name, version))
+    return _rank(name) == _rank(version) and added[: len(own)] == own
 
 
 def _line(version: str) -> tuple[int, ...]:
