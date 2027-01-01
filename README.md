@@ -1,6 +1,6 @@
 # CoreELEC for Home Assistant
 
-Shows in Home Assistant what a CoreELEC box plays and how it is doing: a media player, and sensors for CPU, GPU, memory, storage, network, temperature, picture output, services and uptime. Two buttons restart Kodi or the whole box. It works over SSH and installs nothing on the box.
+Shows in Home Assistant what a CoreELEC box plays and how it is doing, and controls it: a media player, the keys of a remote, and sensors for the picture and sound format, CPU, GPU, memory, storage, network, temperature, services and uptime. It works over SSH and installs nothing on the box.
 
 ## Boxes
 
@@ -36,16 +36,21 @@ If the box is not offered, choose **Add integration**, then **CoreELEC**, and en
 
 ## Player
 
-The player shows what Kodi plays: the title with its series, season and episode, or with its artist and album, and the position. It follows what you do in Kodi at once, not once a minute like the sensors. When Kodi was off, it can take a minute.
+The player shows what Kodi plays: the title with its series, season and episode, or with its artist and album, the poster or album cover, and the position. It follows what you do in Kodi at once, not once a minute like most sensors. When Kodi was off, it can take a minute.
 
 - **Any add-on or skin** can start the film, as long as Kodi itself plays it. When an add-on gives Kodi no title, the player shows the name of the file.
-- **Theme music** in the menus of Pendulum, PM4K and Una does not count as playing.
-- **Off** means that Kodi does not run, or that **Allow remote control from applications on this system** is off. Kodi has it on by default, in its settings under **Services > Control**.
+- **The poster** is the copy that Kodi keeps of it, or comes from the address that the add-on gave Kodi, such as your Plex server. Home Assistant must be able to reach that address. What starts from a plain list of files often has no poster.
+- **Theme music** in the menus of PM4K, and of players made from it, does not count as playing, but stop and pause silence it. From any other add-on it counts as music.
+- **Controls:** play, pause, stop, next, previous, the position, and volume up and down. Whether next and previous change the chapter, the episode or the track depends on what plays. While the menus cover a film, they cannot change the chapter: previous then starts the film again.
+- **Volume** goes to the TV or sound system if Kodi controls it over HDMI (CEC), and otherwise to Kodi itself, which cannot change passthrough sound.
+- **Off** usually means that Kodi does not run, or that **Allow remote control from applications on this system** is off. Kodi has it on by default, in its settings under **Services > Control**.
 
 ## Sensors
 
 | Sensor | What it shows |
 | --- | --- |
+| Video format | What Kodi plays, such as `4K HEVC Dolby Vision profile 7 FEL` |
+| Audio format | Its sound, such as `Dolby TrueHD Atmos 7.1, passthrough` |
 | CPU usage | Average since the last reading |
 | GPU usage | At the moment of the reading |
 | Memory usage | Memory in use |
@@ -62,22 +67,52 @@ The player shows what Kodi plays: the title with its series, season and episode,
 | Uptime | When the box was started |
 | System version | The installed CoreELEC version |
 
-Home Assistant reads the box once a minute. CPU usage and network speed need two readings, so after the first one, and after a restart of the box, the next one follows within seconds.
+Video format and Audio format change together with the player. Only Kodi 22 tells the Dolby Vision profile, Atmos and DTS:X. HDR type can differ from the video format, for example when the TV does not support Dolby Vision.
 
-A sensor appears once the box has given a value for it. A box that has never had swap or a network cable gets no sensor for it.
+Home Assistant reads the other sensors once a minute. CPU usage and network speed need two readings, so after the first one, and after a restart of the box, the next one follows within seconds.
+
+The other sensors appear once the box has given a value for them. A box that has never had swap or a network cable gets no sensor for it.
 
 ## Buttons
 
 | Button | What it does |
 | --- | --- |
+| Up, Down, Left, Right, OK, Back | Like the keys of a remote: they move through the menus, and during a film OK shows Kodi's controls. |
+| Home | Opens Kodi's home screen. A film goes on. |
 | Restart Kodi | Restarts only Kodi. Whatever is playing stops. |
 | Reboot | Restarts the whole box. |
 
+When a screensaver is on, the first key only ends it.
+
 There is no button that switches the box off, because the integration could not switch it on again.
+
+### A remote on your dashboard
+
+This card has the keys of a remote, with volume down and up, and the player below them. On your dashboard, choose **Edit dashboard**, **Add card** and **Manual**, and paste it. If the entity IDs of your box do not start with `coreelec`, replace that name in the card.
+
+```yaml
+type: vertical-stack
+cards:
+  - type: grid
+    columns: 3
+    square: false
+    cards:
+      - {type: button, entity: button.coreelec_back, show_name: false, tap_action: {action: toggle}}
+      - {type: button, entity: button.coreelec_up, show_name: false, tap_action: {action: toggle}}
+      - {type: button, entity: button.coreelec_home, show_name: false, tap_action: {action: toggle}}
+      - {type: button, entity: button.coreelec_left, show_name: false, tap_action: {action: toggle}}
+      - {type: button, entity: button.coreelec_ok, show_name: false, tap_action: {action: toggle}}
+      - {type: button, entity: button.coreelec_right, show_name: false, tap_action: {action: toggle}}
+      - {type: button, icon: mdi:volume-minus, show_name: false, tap_action: {action: perform-action, perform_action: media_player.volume_down, target: {entity_id: media_player.coreelec}}}
+      - {type: button, entity: button.coreelec_down, show_name: false, tap_action: {action: toggle}}
+      - {type: button, icon: mdi:volume-plus, show_name: false, tap_action: {action: perform-action, perform_action: media_player.volume_up, target: {entity_id: media_player.coreelec}}}
+  - type: media-control
+    entity: media_player.coreelec
+```
 
 ## Good to know
 
-- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with one fixed command and asks Kodi what it plays; neither changes anything. Only the buttons change something, each with a fixed command of its own.
+- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with one fixed command, asks Kodi what it plays, and fetches Kodi's copy of the poster; none of this changes anything. Only the controls of the player and the buttons do, when you use them.
 - It works inside your home network. Home Assistant connects straight to the box, so nothing has to be reachable from the internet: do not forward the SSH port of the box on your router.
 - The connection is encrypted, and the saved password is only sent to a device with the SSH host key of the box.
 - Home Assistant stores the password as readable text in its own configuration, as it does for other integrations.

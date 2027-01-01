@@ -94,11 +94,21 @@ class CoreElecClient:
             raise CoreElecError(f"The command ended with status {result.exit_status}")
         return str(result.stdout)
 
+    async def async_read_file(self, path: str) -> bytes:
+        """Return the content of a file, through the connection that is open now."""
+        async with (
+            ssh_errors(),
+            self._open_connection().start_sftp_client() as sftp,
+            sftp.open(path, "rb") as file,
+        ):
+            content = await file.read()
+        if TYPE_CHECKING:
+            assert isinstance(content, bytes)
+        return content
+
     async def async_connect_kodi(self, session: asyncssh.SSHTCPSession[str]) -> None:
         """Connect this session to Kodi, through the connection that is open now."""
-        connection = self._connection
-        if connection is None or connection.is_closed():
-            raise CoreElecError("There is no connection to the box")
+        connection = self._open_connection()
         async with ssh_errors():
             try:
                 await connection.create_connection(
@@ -119,6 +129,11 @@ class CoreElecClient:
         """Close the connection, after any command that is still running."""
         async with self._lock:
             await self._async_drop()
+
+    def _open_connection(self) -> asyncssh.SSHClientConnection:
+        if self._connection is None or self._connection.is_closed():
+            raise CoreElecError("There is no connection to the box")
+        return self._connection
 
     async def _async_run(self, command: str) -> asyncssh.SSHCompletedProcess:
         if self._connection is None or self._connection.is_closed():

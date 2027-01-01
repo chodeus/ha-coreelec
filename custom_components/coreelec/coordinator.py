@@ -1,7 +1,7 @@
 """Reads the box on a timer, and follows what Kodi on it plays."""
 
 from datetime import datetime, timedelta
-from typing import Final, override
+from typing import Any, Final, override
 
 from homeassistant.components.media_player.const import MediaPlayerState
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry
@@ -83,6 +83,8 @@ class CoreElecCoordinator(DataUpdateCoordinator[Reading]):
         try:
             reading = parse(await self.client.async_run(COMMAND), self.data)
         except CoreElecAuthError as err:
+            # A refused password is not tried again.
+            self._cancel_extra_reading()
             raise ConfigEntryAuthFailed(str(err)) from err
         except CoreElecHostKeyError as err:
             # Warn the user but keep trying: the box can come back by itself.
@@ -110,7 +112,7 @@ class CoreElecCoordinator(DataUpdateCoordinator[Reading]):
 
 
 class Kodi:
-    """Follows what Kodi on the box plays."""
+    """Follows what Kodi on the box plays, and passes on what the user wants."""
 
     def __init__(self, box: CoreElecCoordinator) -> None:
         """Belong to this box."""
@@ -121,6 +123,12 @@ class Kodi:
         self._reading = False
         self._outdated = False
         self._looks = 0
+
+    async def async_request(self, method: str, **params: Any) -> None:
+        """Ask Kodi to do something."""
+        if self._session is None:
+            raise CoreElecError("There is no connection to Kodi")
+        await self._session.async_request(method, **params)
 
     @callback
     def async_read(self) -> None:

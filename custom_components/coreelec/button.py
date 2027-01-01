@@ -1,8 +1,9 @@
-"""Buttons that restart Kodi or the whole box."""
+"""Buttons that restart Kodi or the box, and the keys of a remote control."""
 
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from dataclasses import dataclass
-from typing import Final, override
+from typing import Any, Final, override
 
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
 from homeassistant.components.button.const import ButtonDeviceClass
@@ -11,20 +12,32 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .client import CoreElecError, CoreElecInterruptedError
-from .coordinator import CoreElecConfigEntry
+from .coordinator import CoreElecConfigEntry, CoreElecCoordinator
 from .entity import CoreElecEntity, action_errors
 
-# The client already runs one command at a time.
+# The box runs one command at a time anyway, and Kodi takes one key at a time.
 PARALLEL_UPDATES = 0
 
 
 @dataclass(frozen=True, kw_only=True)
 class CoreElecButtonDescription(ButtonEntityDescription):
-    """A button and the fixed command it runs on the box."""
+    """A button and the one thing that it does."""
 
-    command: str
-    # Errors that come although the command did its work.
+    press: Callable[[CoreElecCoordinator], Awaitable[Any]]
+    # Errors that come although the button did its work.
     expected_errors: tuple[type[CoreElecError], ...] = ()
+
+
+def _key(name: str) -> CoreElecButtonDescription:
+    """Return the button for a key that Kodi knows by this name."""
+    return CoreElecButtonDescription(
+        key=name,
+        translation_key=name,
+        # Like a real remote: Kodi's own Input.Select does nothing during a film.
+        press=lambda box: box.kodi.async_request(
+            "Input.ButtonEvent", button=name, keymap="R1"
+        ),
+    )
 
 
 BUTTONS: Final = (
@@ -34,16 +47,22 @@ BUTTONS: Final = (
         device_class=ButtonDeviceClass.RESTART,
         entity_category=EntityCategory.CONFIG,
         # Kodi may take 30 seconds to stop, which is longer than we wait.
-        command="systemctl restart --no-block kodi",
+        press=lambda box: box.client.async_run("systemctl restart --no-block kodi"),
     ),
     CoreElecButtonDescription(
         key="reboot",
         translation_key="reboot",
         device_class=ButtonDeviceClass.RESTART,
         entity_category=EntityCategory.CONFIG,
-        command="systemctl reboot",
+        press=lambda box: box.client.async_run("systemctl reboot"),
         # The restart can end the SSH server before it reports that the command ran.
         expected_errors=(CoreElecInterruptedError,),
+    ),
+    *(_key(name) for name in ("up", "down", "left", "right", "select", "back")),
+    CoreElecButtonDescription(
+        key="home",
+        translation_key="home",
+        press=lambda box: box.kodi.async_request("Input.Home"),
     ),
 )
 
@@ -60,13 +79,13 @@ async def async_setup_entry(
 
 
 class CoreElecButton(CoreElecEntity, ButtonEntity):
-    """Runs one command on the box."""
+    """Does one thing on the box."""
 
     entity_description: CoreElecButtonDescription
 
     @override
     async def async_press(self) -> None:
-        """Run the command."""
+        """Do it, and tell the user if it failed."""
         description = self.entity_description
         with action_errors(), suppress(*description.expected_errors):
-            await self.coordinator.client.async_run(description.command)
+            await description.press(self.coordinator)

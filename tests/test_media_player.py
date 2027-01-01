@@ -12,8 +12,10 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.coreelec import client as client_module
-from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.config_entries import SOURCE_REAUTH
+from homeassistant.const import ATTR_ENTITY_ID, STATE_UNAVAILABLE
 from homeassistant.core import HassJob, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError, ServiceNotSupported
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 from homeassistant.util.async_ import get_scheduled_timer_handles
@@ -77,6 +79,12 @@ async def _until(hass: HomeAssistant, **expected: Any) -> None:
     stop()
 
 
+async def _control(hass: HomeAssistant, action: str, **data: Any) -> None:
+    await hass.services.async_call(
+        "media_player", action, {ATTR_ENTITY_ID: PLAYER, **data}, blocking=True
+    )
+
+
 @pytest.mark.parametrize(
     ("what", "shown"),
     [
@@ -106,6 +114,8 @@ async def _until(hass: HomeAssistant, **expected: Any) -> None:
                 "media_position": 1,
             },
         ),
+        ("picture", {"state": "paused", "media_content_type": "image"}),
+        ("slideshow", {"state": "playing", "media_content_type": "image"}),
     ],
 )
 async def test_what_plays(
@@ -160,6 +170,29 @@ async def test_player_follows_kodi_at_once(
     await _until(hass, state="idle")
     assert _shown(hass) == {"state": "idle"}
     assert len(box.commands) == 1
+
+
+async def test_formats_follow_the_player(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    def formats() -> list[str]:
+        ids = ("sensor.ugoos_am9_pro_video_format", "sensor.ugoos_am9_pro_audio_format")
+        return [hass.states.get(sensor).state for sensor in ids]
+
+    await _set_up(hass, entry)
+    assert formats() == ["not_playing", "not_playing"]
+
+    box.kodi.play("film")
+    await _until(hass, state="playing")
+    assert formats() == ["480p H.264", "Dolby Digital stereo"]
+
+    box.kodi.quit()
+    await _until(hass, state="off")
+    assert formats() == ["not_playing", "not_playing"]
+
+    box.kodi.is_allowed = False
+    await _wait(hass, 6)
+    assert formats() == [STATE_UNAVAILABLE, STATE_UNAVAILABLE]
 
 
 async def test_news_during_a_read_is_not_lost(
@@ -386,10 +419,15 @@ async def test_refused_password_is_not_tried_again(
     box.password = "changed"
     await box.restart()
     box.passwords_seen.clear()
+    # An extra reading is still planned, as after each start.
+    await entry.runtime_data.async_refresh()
     for _ in range(5):
         await _wait(hass, 61)
 
     assert len(box.passwords_seen) == 1
+    assert _shown(hass) == {"state": STATE_UNAVAILABLE}
+    (form,) = hass.config_entries.flow.async_progress()
+    assert form["context"]["source"] == SOURCE_REAUTH
 
 
 async def test_box_that_lets_nobody_in_to_kodi(
@@ -448,3 +486,190 @@ async def test_unload_is_not_a_lost_kodi(
     assert "custom_components.coreelec" not in {
         record.name for record in caplog.records
     }
+
+
+@pytest.mark.parametrize(
+    ("action", "data", "order"),
+    [
+        ("media_pause", {}, ("Player.PlayPause", {"playerid": 1, "play": False})),
+        ("media_play", {}, ("Player.PlayPause", {"playerid": 1, "play": True})),
+        ("media_stop", {}, ("Player.Stop", {"playerid": 1})),
+        ("media_next_track", {}, ("Player.GoTo", {"playerid": 1, "to": "next"})),
+        (
+            "media_previous_track",
+            {},
+            ("Player.GoTo", {"playerid": 1, "to": "previous"}),
+        ),
+        (
+            "media_seek",
+            {"seek_position": 3725.9},
+            (
+                "Player.Seek",
+                {
+                    "playerid": 1,
+                    "value": {"time": {"hours": 1, "minutes": 2, "seconds": 5}},
+                },
+            ),
+        ),
+        ("volume_up", {}, ("Application.SetVolume", {"volume": "increment"})),
+        ("volume_down", {}, ("Application.SetVolume", {"volume": "decrement"})),
+    ],
+)
+async def test_control_gives_kodi_this_order(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    action: str,
+    data: dict[str, Any],
+    order: tuple[str, dict[str, Any]],
+) -> None:
+    box.kodi.play("film")
+    await _set_up(hass, entry)
+
+    await _control(hass, action, **data)
+
+    assert box.kodi.orders == [order]
+
+
+async def test_play_pause_follows_what_kodi_does(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.play("film")
+    await _set_up(hass, entry)
+
+    await _control(hass, "media_play_pause")
+    box.kodi.answers["Player.GetProperties"]["speed"] = 0
+    box.kodi.announce("Player.OnPause")
+    await _until(hass, state="paused")
+    await _control(hass, "media_play_pause")
+
+    assert [params["play"] for _, params in box.kodi.orders] == [False, True]
+
+
+async def test_pause_right_after_play(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.play("film")
+    box.kodi.answers["Player.GetProperties"]["speed"] = 0
+    await _set_up(hass, entry)
+
+    await _control(hass, "media_play")
+    # Here the film goes on, but Home Assistant still shows it as paused.
+    assert _shown(hass)["state"] == "paused"
+    await _control(hass, "media_pause")
+
+    assert [params["play"] for _, params in box.kodi.orders] == [True, False]
+
+
+async def test_controls_when_nothing_plays(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.play("film")
+    await _set_up(hass, entry)
+    box.kodi.end()
+    await _until(hass, state="idle")
+
+    for action in ("media_pause", "media_stop"):
+        await _control(hass, action)
+    for action in ("media_play", "media_next_track", "media_previous_track"):
+        with pytest.raises(ServiceNotSupported):
+            await _control(hass, action)
+    with pytest.raises(ServiceNotSupported):
+        await _control(hass, "media_seek", seek_position=1)
+    assert box.kodi.orders == []
+
+    await _control(hass, "volume_up")
+    assert box.kodi.orders == [("Application.SetVolume", {"volume": "increment"})]
+
+
+@pytest.mark.parametrize(
+    ("action", "order"),
+    [
+        ("media_pause", ("Player.PlayPause", {"playerid": 0, "play": False})),
+        ("media_stop", ("Player.Stop", {"playerid": 0})),
+    ],
+)
+async def test_theme_music_can_be_silenced(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    action: str,
+    order: tuple[str, dict[str, Any]],
+) -> None:
+    box.kodi.play("theme")
+    await _set_up(hass, entry)
+
+    with pytest.raises(ServiceNotSupported):
+        await _control(hass, "media_next_track")
+    await _control(hass, action)
+
+    assert box.kodi.orders == [order]
+
+
+async def test_only_play_starts_a_slideshow(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.play("picture")
+    await _set_up(hass, entry)
+
+    await _control(hass, "media_pause")
+    assert box.kodi.orders == []
+
+    await _control(hass, "media_play")
+    # Kodi takes True only for a slideshow that is paused.
+    assert box.kodi.orders == [("Player.PlayPause", {"playerid": 2, "play": "toggle"})]
+
+
+async def test_slideshow_can_be_paused(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.play("slideshow")
+    await _set_up(hass, entry)
+
+    await _control(hass, "media_play")
+    await _control(hass, "media_pause")
+
+    assert [params["play"] for _, params in box.kodi.orders] == [True, False]
+
+
+async def test_picture_has_no_position_to_go_to(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.play("picture")
+    await _set_up(hass, entry)
+
+    with pytest.raises(ServiceNotSupported):
+        await _control(hass, "media_seek", seek_position=1)
+    await _control(hass, "media_next_track")
+
+    assert box.kodi.orders == [("Player.GoTo", {"playerid": 2, "to": "next"})]
+
+
+async def test_user_sees_why_a_control_failed(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.play("film")
+    await _set_up(hass, entry)
+    box.kodi.is_obedient = False
+
+    with pytest.raises(HomeAssistantError) as error:
+        await _control(hass, "media_pause")
+
+    assert str(error.value) == (
+        "The box did not confirm this: Kodi said: Failed to execute method."
+    )
+
+
+async def test_controls_of_a_kodi_that_is_off(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.quit()
+    await _set_up(hass, entry)
+
+    await _control(hass, "media_stop")
+    with pytest.raises(HomeAssistantError) as error:
+        await _control(hass, "volume_down")
+
+    assert str(error.value) == (
+        "The box did not confirm this: There is no connection to Kodi"
+    )

@@ -1,6 +1,7 @@
 """Fixtures shared by all tests."""
 
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -21,10 +22,10 @@ def _custom_integrations(enable_custom_integrations: None) -> None:
 
 
 @pytest.fixture
-async def box(socket_enabled: None) -> AsyncIterator[FakeBox]:
+async def box(socket_enabled: None, tmp_path: Path) -> AsyncIterator[FakeBox]:
     """Return a box that is switched on; ::1 can be another address of it."""
     pytest_socket.socket_allow_hosts(["127.0.0.1", "::1"])
-    box = FakeBox()
+    box = FakeBox(tmp_path)
     await box.start()
     yield box
     await box.stop()
@@ -67,9 +68,9 @@ def entry(hass: HomeAssistant, saved: dict[str, Any]) -> MockConfigEntry:
 
 
 @pytest.fixture
-async def other(box: FakeBox) -> AsyncIterator[FakeBox]:
+async def other(box: FakeBox, tmp_path: Path) -> AsyncIterator[FakeBox]:
     """Return a second box, at the same port and still switched off."""
-    other = FakeBox()
+    other = FakeBox(tmp_path)
     other.output = OUTPUT.replace("02:00:00:00:00:", "02:00:00:00:01:")
     other.port = box.port
     yield other
