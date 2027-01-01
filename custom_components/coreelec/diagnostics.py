@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 from .add_ons import zip_of
 from .const import ADD_ON, CONF_ADD_ONS, CONF_PAGES, CONF_PROJECT
 from .coordinator import CoreElecConfigEntry
+from .finder import entered_by_hand
 from .releases import newest_of, releases_with
 from .sensor import SENSORS
 
@@ -41,9 +42,11 @@ def _add_ons_from_zip_files(entry: CoreElecConfigEntry) -> list[dict[str, Any]]:
         for page in entry.get_subentries_of_type(ADD_ON)
         for add_on_id, name in page.data[CONF_ADD_ONS].items()
     ]
+    entered = entered_by_hand(entry)
     pages += [
         (add_on_id, page["name"], page["project"])
         for add_on_id, page in entry.data.get(CONF_PAGES, {}).items()
+        if add_on_id not in entered
     ]
     return [
         {

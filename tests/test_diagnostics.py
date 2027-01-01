@@ -3,6 +3,7 @@
 from datetime import timedelta
 from http import HTTPStatus
 import json
+import re
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
@@ -47,6 +48,17 @@ async def _wait(
     await hass.async_block_till_done(wait_background_tasks=True)
 
 
+async def _enter_skin(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Enter the page of the skin by hand."""
+    form = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "add_on"), context={"source": SOURCE_USER}
+    )
+    await hass.config_entries.subentries.async_configure(
+        form["flow_id"], {CONF_URL: "https://github.com/example/Skin"}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
 async def test_everything_that_is_in_the_file(
     hass: HomeAssistant,
     hass_client: ClientSessionGenerator,
@@ -74,12 +86,7 @@ async def test_everything_that_is_in_the_file(
         ],
     }
     await _load(hass, entry, freezer)
-    form = await hass.config_entries.subentries.async_init(
-        (entry.entry_id, "add_on"), context={"source": SOURCE_USER}
-    )
-    await hass.config_entries.subentries.async_configure(
-        form["flow_id"], {CONF_URL: "https://github.com/example/Skin"}
-    )
+    await _enter_skin(hass, entry)
     box.output = a_minute_later(box.output)
     await _wait(hass, freezer)
 
@@ -142,6 +149,56 @@ async def test_everything_that_is_in_the_file(
     }
 
 
+async def test_add_on_whose_page_is_not_looked_for_yet(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    github: FakeGitHub,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """GitHub limits how often it answers, so a search can take hours."""
+    box.kodi.add_ons["script.example"] = ("Example Player", "2.1.20")
+    box.origins = "script.example\n"
+    github.status = HTTPStatus.FORBIDDEN
+    await _load(hass, entry, freezer)
+
+    file = await get_diagnostics_for_config_entry(hass, hass_client, entry)
+
+    assert file["add_ons_from_zip_files"] == [
+        {
+            "id": "script.example",
+            "name": "Example Player",
+            "version": "2.1.20",
+            "project": None,
+            "newest_release": None,
+        }
+    ]
+
+
+async def test_add_on_is_in_the_file_once(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    github: FakeGitHub,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The user enters its page after a search that found none."""
+    box.kodi.add_ons["skin.example"] = ("Example Skin", "1.0.0")
+    box.origins = "skin.example\n"
+    github.projects["example/Skin"] = [
+        zip_release("v1.0.1", "2026-12-30T09:00:30Z", "skin.example-1.0.1.zip")
+    ]
+    await _load(hass, entry, freezer)
+    await _enter_skin(hass, entry)
+
+    file = await get_diagnostics_for_config_entry(hass, hass_client, entry)
+
+    (add_on,) = file["add_ons_from_zip_files"]
+    assert add_on["project"] == "example/Skin"
+
+
 async def test_box_that_is_off(
     hass: HomeAssistant,
     hass_client: ClientSessionGenerator,
@@ -180,7 +237,8 @@ async def test_what_is_left_out(
     file = json.dumps(parts)
 
     secrets = [
-        *(str(login[key]) for key in ("host", "password", "port")),
+        login["host"],
+        login["password"],
         f'"{login["username"]}"',
         entry.data["host_key"],
         MAC,
@@ -190,3 +248,5 @@ async def test_what_is_left_out(
         "Plex",
     ]
     assert [secret for secret in secrets if secret in file] == []
+    # These digits can be a part of another number.
+    assert not re.search(rf"\b{login['port']}\b", file)

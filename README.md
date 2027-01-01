@@ -161,8 +161,8 @@ cards:
 
 ## Report a problem
 
-Open an [issue](https://github.com/chodeus/ha-coreelec/issues) and add the diagnostics file. To get it, go to **Settings > Devices & services > CoreELEC**, open the menu with the three dots next to the box and choose **Download diagnostics**.
+Open an [issue](https://github.com/chodeus/ha-coreelec/issues) and add the diagnostics file. To get it, go to **Settings > Devices & services > CoreELEC**, open the menu with the three dots next to the box and choose **Download diagnostics**. If Home Assistant has not reached the box since it started, this choice is missing: add the message that it shows next to the box instead.
 
-- **In the file:** the model, the CoreELEC version and the GitHub page that it names, the last value of each sensor, whether Kodi is connected and plays, and your add-ons from a zip file with their versions and GitHub pages.
+- **In the file:** the model, the CoreELEC version and the GitHub page that it names, the last value of each sensor that reads the box, whether Kodi is connected and plays, with the picture and sound format, and your add-ons from a zip file with their versions, their GitHub pages and the newest version there.
 - **Left out:** the names of what you play, your login, the SSH key of the box and its network addresses.
 - **Added by Home Assistant**, as in the file of every integration: facts about itself, such as its version, your time zone and a list of your custom integrations.

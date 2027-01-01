@@ -1,6 +1,8 @@
 """The page with the remote, as Home Assistant shows it."""
 
+import logging
 from pathlib import Path
+import sys
 from typing import Any
 
 import pytest
@@ -197,6 +199,28 @@ async def test_page_for_each_of_two_boxes(
 
     *_, player = await _cards(hass, browser)
     assert player["entity"] == "media_player.bedroom"
+
+
+async def test_home_assistant_whose_dashboards_have_changed(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    browser: MockHAClientWebSocket,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The box still works, and the log tells why the page is missing."""
+    monkeypatch.delitem(sys.modules, "custom_components.coreelec.remote_page", False)
+    monkeypatch.delattr("homeassistant.components.lovelace.dashboard.LovelaceConfig")
+    await hass.config_entries.async_setup(entry.entry_id)
+
+    await _switch(hass, entry, on=True)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert hass.states.get(PLAYER).state == "idle"
+    assert _sidebar(hass) == {}
+    warnings = [one.message for one in caplog.records if one.levelno == logging.WARNING]
+    assert any("dashboard of Ugoos AM9 Pro is missing" in one for one in warnings)
 
 
 async def test_home_assistant_without_dashboards(
