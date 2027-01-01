@@ -40,7 +40,7 @@ The player shows what Kodi plays: the title with its series, season and episode,
 
 - **Any add-on or skin** can start the film, as long as Kodi itself plays it. When an add-on gives Kodi no title, the player shows the name of the file.
 - **The poster** is the copy that Kodi keeps of it, or comes from the address that the add-on gave Kodi, such as your Plex server. Home Assistant must be able to reach that address. What starts from a plain list of files often has no poster.
-- **Theme music** in the menus of Pendulum, PM4K and Una does not count as playing, but stop and pause silence it.
+- **Theme music** in the menus of PM4K, and of players made from it, does not count as playing, but stop and pause silence it. From any other add-on it counts as music.
 - **Controls:** play, pause, stop, next, previous, the position, and volume up and down. Whether next and previous change the chapter, the episode or the track depends on what plays. While the menus cover a film, they cannot change the chapter: previous then starts the film again.
 - **Volume** goes to the TV or sound system if Kodi controls it over HDMI (CEC), and otherwise to Kodi itself, which cannot change passthrough sound.
 - **Off** usually means that Kodi does not run, or that **Allow remote control from applications on this system** is off. Kodi has it on by default, in its settings under **Services > Control**.

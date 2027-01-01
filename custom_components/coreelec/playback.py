@@ -40,7 +40,7 @@ SEASON: Final = "VideoPlayer.Season"
 EPISODE: Final = "VideoPlayer.Episode"
 ARTIST: Final = "MusicPlayer.Artist"
 ALBUM: Final = "MusicPlayer.Album"
-# Pendulum, PM4K and Una set this while the theme music in their menus plays.
+# PM4K and the players made from it set this while their theme music plays.
 THEME_MUSIC: Final = "Window(10000).Property(script.plex.theme_playing)"
 TEXTS: Final = (
     *TITLES.values(),
