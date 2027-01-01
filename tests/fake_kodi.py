@@ -68,7 +68,7 @@ class FakeKodi:
         self.is_stuck = False
         self.is_obedient = True
         self.answers: dict[str, Any] = deepcopy(RECORDED["nothing"])
-        # What happens once, right after this question and its answer.
+        # What happens once after this question, answered or not.
         self.after: dict[str, Callable[[], None]] = {}
         self.orders: list[tuple[str, dict[str, Any]]] = []
         self.clients: list[_Client] = []

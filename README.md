@@ -43,7 +43,7 @@ The player shows what Kodi plays: the title with its series, season and episode,
 - **Theme music** in the menus of Pendulum, PM4K and Una does not count as playing, but stop and pause silence it.
 - **Controls:** play, pause, stop, next, previous, the position, and volume up and down. Whether next and previous change the chapter, the episode or the track depends on what plays. While the menus cover a film, they cannot change the chapter: previous then starts the film again.
 - **Volume** goes to the TV or sound system if Kodi controls it over HDMI (CEC), and otherwise to Kodi itself, which cannot change passthrough sound.
-- **Off** means that Kodi does not run, or that **Allow remote control from applications on this system** is off. Kodi has it on by default, in its settings under **Services > Control**.
+- **Off** usually means that Kodi does not run, or that **Allow remote control from applications on this system** is off. Kodi has it on by default, in its settings under **Services > Control**.
 
 ## Sensors
 

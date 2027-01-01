@@ -12,6 +12,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.coreelec import client as client_module
+from homeassistant.config_entries import SOURCE_REAUTH
 from homeassistant.const import ATTR_ENTITY_ID, STATE_UNAVAILABLE
 from homeassistant.core import HassJob, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceNotSupported
@@ -418,10 +419,15 @@ async def test_refused_password_is_not_tried_again(
     box.password = "changed"
     await box.restart()
     box.passwords_seen.clear()
+    # An extra reading is still planned, as after each start.
+    await entry.runtime_data.async_refresh()
     for _ in range(5):
         await _wait(hass, 61)
 
     assert len(box.passwords_seen) == 1
+    assert _shown(hass) == {"state": STATE_UNAVAILABLE}
+    (form,) = hass.config_entries.flow.async_progress()
+    assert form["context"]["source"] == SOURCE_REAUTH
 
 
 async def test_box_that_lets_nobody_in_to_kodi(

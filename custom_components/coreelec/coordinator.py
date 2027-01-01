@@ -83,6 +83,8 @@ class CoreElecCoordinator(DataUpdateCoordinator[Reading]):
         try:
             reading = parse(await self.client.async_run(COMMAND), self.data)
         except CoreElecAuthError as err:
+            # A refused password is not tried again.
+            self._cancel_extra_reading()
             raise ConfigEntryAuthFailed(str(err)) from err
         except CoreElecHostKeyError as err:
             # Warn the user but keep trying: the box can come back by itself.
