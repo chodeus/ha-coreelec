@@ -1,6 +1,9 @@
 {
   "domain": "coreelec",
   "name": "CoreELEC",
+  "after_dependencies": [
+    "lovelace"
+  ],
   "codeowners": [
     "@chodeus"
   ],

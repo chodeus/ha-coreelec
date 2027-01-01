@@ -1,6 +1,6 @@
 # CoreELEC for Home Assistant
 
-Shows in Home Assistant what a CoreELEC box plays and how it is doing, controls it, and tells you about new versions of CoreELEC and of add-ons: a media player, the keys of a remote, and sensors for the picture and sound format, CPU, GPU, memory, storage, network, temperature, services and uptime. It works over SSH and installs nothing on the box.
+Shows in Home Assistant what a CoreELEC box plays and how it is doing, controls it, and tells you about new versions of CoreELEC and of add-ons: a media player, the keys of a remote, a keyboard, and sensors for the picture and sound format, CPU, GPU, memory, storage, network, temperature, services and uptime. It works over SSH and installs nothing on the box.
 
 This is an unofficial custom integration. It is not made, supported or endorsed by CoreELEC, Ugoos, Kodi or Home Assistant. Kodi® is a registered trademark of the XBMC Foundation.
 
@@ -82,7 +82,7 @@ A notice tells you when there is a newer version, with its release notes. Home A
 
 Home Assistant looks at the GitHub pages below when it starts, twice a day after that, and when you choose **Check for updates** on the page **Updates**.
 
-**System update** is for CoreELEC itself. A build names the GitHub page that it was made from, so this works for an official and for a custom build. The notice appears once that page has a release for your type of box. The **System version** sensor shows what is installed.
+**System update** is for CoreELEC itself. A build names the GitHub page that it was made from, so this works for an official and for a custom build. The notice appears once that page has a release for your type of box. The **System version** sensor shows what is installed, and so does the line **Firmware** on the page of the box.
 
 **Add-ons from a zip file**, such as a Plex player: Home Assistant looks for their GitHub page itself. It tries the page that the add-on names, then the copies (forks) of that page and the projects that have the ID of the add-on as their name. A page counts only if it has a release with the version on your box. With a newer version that is on no page, such as a test build, the notices go on with the page that was found before. With many such add-ons, the first search can take a few hours.
 
@@ -114,9 +114,19 @@ When a screensaver is on, the first key only ends it.
 
 There is no button that switches the box off, because the integration could not switch it on again.
 
-### A remote on your dashboard
+## Keyboard
 
-This card has the keys of a remote, with volume down and up, and the player below them. On your dashboard, choose **Edit dashboard**, **Add card** and **Manual**, and paste it. If the entity IDs of your box do not start with `coreelec`, replace that name in the card.
+The field **Keyboard** types a text into Kodi, such as the name of a film. First open the search on the box, so that Kodi's keyboard is on the screen or a text box is selected. Then type the text into the field in Home Assistant and press Enter.
+
+- **Look at the screen**, because Kodi does not tell Home Assistant when nothing took the text.
+- **Letters that an add-on draws itself** do not take it. PM4K, and players made from it, can use Kodi's keyboard instead: turn on **Use Kodi keyboard for searching** in their settings, under **Main**.
+- **Do not type passwords.** Home Assistant keeps every action in its own database, with the text, for 10 days unless you changed that.
+
+## Remote dashboard
+
+The integration can add a page to the sidebar with the keys, the volume, the keyboard and the player. It is off at first. To turn it on, go to **Settings > Devices & services > CoreELEC**, choose the gear icon next to the box and turn on **Remote dashboard**. Every user of your Home Assistant can open the page.
+
+To have the same on a dashboard of your own, choose **Edit dashboard**, **Add card** and **Manual** there, and paste this card. If the entity IDs of your box do not start with `coreelec`, replace that name in the card.
 
 ```yaml
 type: vertical-stack
@@ -134,15 +144,25 @@ cards:
       - {type: button, icon: mdi:volume-minus, show_name: false, tap_action: {action: perform-action, perform_action: media_player.volume_down, target: {entity_id: media_player.coreelec}}}
       - {type: button, entity: button.coreelec_down, show_name: false, tap_action: {action: toggle}}
       - {type: button, icon: mdi:volume-plus, show_name: false, tap_action: {action: perform-action, perform_action: media_player.volume_up, target: {entity_id: media_player.coreelec}}}
+  - type: entities
+    entities: [text.coreelec_keyboard]
   - type: media-control
     entity: media_player.coreelec
 ```
 
 ## Good to know
 
-- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with two fixed commands, asks Kodi what it plays, which add-ons it has and what it does with their updates, and fetches Kodi's copy of the poster; none of this changes anything. Only the controls of the player and the buttons do, when you use them.
+- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with two fixed commands, asks Kodi what it plays, which add-ons it has and what it does with their updates, and fetches Kodi's copy of the poster; none of this changes anything. Only the controls of the player, the buttons and the keyboard do, when you use them.
 - For the update notices, Home Assistant asks GitHub about the projects that your system and your add-ons from a zip file name, and searches there for the IDs of these add-ons. Nothing else about the box is sent.
 - It works inside your home network. Home Assistant connects straight to the box, so nothing has to be reachable from the internet: do not forward the SSH port of the box on your router.
 - The connection is encrypted, and the saved password is only sent to a device with the SSH host key of the box.
 - Home Assistant stores the password as readable text in its own configuration, as it does for other integrations.
 - When the password on the box was changed, Home Assistant asks for the new one. When the box has a new SSH host key, it warns you before the password is sent.
+
+## Report a problem
+
+Open an [issue](https://github.com/chodeus/ha-coreelec/issues) and add the diagnostics file. To get it, go to **Settings > Devices & services > CoreELEC**, open the menu with the three dots next to the box and choose **Download diagnostics**. If Home Assistant has not reached the box since it started, this choice is missing: add the message that it shows next to the box instead.
+
+- **In the file:** the model, the CoreELEC version and the GitHub page that it names, the last value of each sensor that reads the box, whether Kodi is connected and plays, with the picture and sound format, and your add-ons from a zip file with their versions, their GitHub pages and the newest version there.
+- **Left out:** the names of what you play, your login, the SSH key of the box and its network addresses.
+- **Added by Home Assistant**, as in the file of every integration: facts about itself, such as its version, your time zone and a list of your custom integrations.

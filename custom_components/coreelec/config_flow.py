@@ -15,6 +15,7 @@ from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
     ConfigSubentryFlow,
+    OptionsFlowWithReload,
     SubentryFlowResult,
 )
 from homeassistant.const import (
@@ -26,6 +27,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -45,6 +47,7 @@ from .const import (
     CONF_ADD_ONS,
     CONF_HOST_KEY,
     CONF_PROJECT,
+    CONF_REMOTE,
     DEFAULT_PASSWORD,
     DEFAULT_PORT,
     DEFAULT_USERNAME,
@@ -77,6 +80,9 @@ PAGE_SCHEMA: Final = probatio.Schema(
             TextSelectorConfig(type=TextSelectorType.URL)
         ),
     }
+)
+OPTIONS_SCHEMA: Final = probatio.Schema(
+    {probatio.Required(CONF_REMOTE, default=False): BooleanSelector()}
 )
 
 
@@ -122,6 +128,13 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> dict[str, type[ConfigSubentryFlow]]:
         """Let the user add the pages of add-ons to a box."""
         return {ADD_ON: AddOnFlow}
+
+    @staticmethod
+    @callback
+    @override
+    def async_get_options_flow(config_entry: ConfigEntry) -> CoreElecOptionsFlow:
+        """Let the user choose what a box gets besides its entities."""
+        return CoreElecOptionsFlow()
 
     @override
     async def async_step_user(
@@ -296,6 +309,21 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
                 entry, data_updates=data, reason="already_configured"
             )
         return self.async_update_reload_and_abort(entry, data=data)
+
+
+class CoreElecOptionsFlow(OptionsFlowWithReload):
+    """Turns the page with the remote on and off."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the choices; a change reloads the entry of the box."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        schema = self.add_suggested_values_to_schema(
+            OPTIONS_SCHEMA, self.config_entry.options
+        )
+        return self.async_show_form(step_id="init", data_schema=schema)
 
 
 class AddOnFlow(ConfigSubentryFlow):

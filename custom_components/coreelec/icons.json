@@ -30,6 +30,9 @@
       "swap_usage": { "default": "mdi:swap-horizontal" },
       "version": { "default": "mdi:television-box" },
       "video_format": { "default": "mdi:filmstrip" }
+    },
+    "text": {
+      "keyboard": { "default": "mdi:keyboard" }
     }
   }
 }

@@ -45,7 +45,8 @@ class Page(TypedDict):
     name: str
     version: str
     project: str | None
-    # When no page had this version, or None if the project has it.
+    # When no page had this version, 0 as long as the search is not finished, and None
+    # if the project has it.
     in_vain_at: float | None
 
 
@@ -57,9 +58,15 @@ class FoundPage:
     project: str
 
 
+def entered_by_hand(entry: CoreElecConfigEntry) -> set[str]:
+    """Return the add-ons whose page the user entered."""
+    pages = entry.get_subentries_of_type(ADD_ON)
+    return {add_on_id for page in pages for add_on_id in page.data[CONF_ADD_ONS]}
+
+
 def found_pages(entry: CoreElecConfigEntry) -> dict[str, FoundPage]:
     """Return the pages that were found, without add-ons whose page the user entered."""
-    entered = _entered_by_hand(entry)
+    entered = entered_by_hand(entry)
     return {
         add_on_id: FoundPage(page["name"], page["project"])
         for add_on_id, page in entry.data.get(CONF_PAGES, {}).items()
@@ -88,7 +95,7 @@ class PageFinder:
         add_ons = self._box.kodi.add_ons
         if self._is_looking or add_ons is None or not self._box.last_update_success:
             return
-        entered = _entered_by_hand(self._entry)
+        entered = entered_by_hand(self._entry)
         installed = {
             add_on_id: add_on
             for add_on_id, add_on in add_ons.installed.items()
@@ -118,20 +125,28 @@ class PageFinder:
             named = _parse(await self._box.client.async_run(COMMAND))
         except CoreElecError as err:
             raise _LaterError(err) from err
-        entered = _entered_by_hand(self._entry)
+        entered = entered_by_hand(self._entry)
         known: Mapping[str, Page] = self._entry.data.get(CONF_PAGES, {})
-        # Not by what is installed: Kodi does not list an add-on while it updates it.
+        # Not only what is installed: Kodi does not list an add-on while it updates it.
         pages = {
             add_on_id: page
             for add_on_id, page in known.items()
             if add_on_id in named and add_on_id not in entered
         }
+        for add_on_id in named:
+            if add_on_id not in pages and (add_on := installed.get(add_on_id)):
+                pages[add_on_id] = Page(
+                    name=add_on.name,
+                    version=add_on.version,
+                    project=None,
+                    in_vain_at=0,
+                )
         self._async_save(pages)
         due = [
             add_on_id
-            for add_on_id in named
+            for add_on_id, page in pages.items()
             if (add_on := installed.get(add_on_id))
-            and self._is_due(pages.get(add_on_id), add_on.version)
+            and self._is_due(page, add_on.version)
         ]
         search = _Search(self._hass)
         # Who had a turn goes to the end, so that it cannot hold up the others.
@@ -139,8 +154,8 @@ class PageFinder:
             if search.is_long_enough:
                 raise _LaterError("GitHub was asked enough for this hour")
             self._turns[add_on_id] = dt_util.utcnow().timestamp()
-            page, add_on = pages.get(add_on_id), installed[add_on_id]
-            old = page["project"] if page else None
+            page, add_on = pages[add_on_id], installed[add_on_id]
+            old = page["project"]
             try:
                 found = await search.async_find(
                     add_on_id, add_on.version, named[add_on_id], old
@@ -148,7 +163,7 @@ class PageFinder:
             except (ClientError, TimeoutError) as err:
                 raise _LaterError(f"{add_on_id}: {err!r}") from err
             new = found[0] if len(found) == 1 else None
-            if found or (page and is_lower(add_on.version, page["version"])):
+            if found or is_lower(add_on.version, page["version"]):
                 # Another variant, or so old that no page has it any more.
                 old = None
             pages[add_on_id] = Page(
@@ -160,9 +175,9 @@ class PageFinder:
             )
             self._async_save(pages)
 
-    def _is_due(self, page: Page | None, version: str) -> bool:
-        """Tell if an add-on must be looked for again."""
-        if page is None or page["version"] != version:
+    def _is_due(self, page: Page, version: str) -> bool:
+        """Tell if an add-on must be looked for."""
+        if page["version"] != version:
             return True
         if (at := page["in_vain_at"]) is None:
             # A project that was found can be gone since.
@@ -230,12 +245,6 @@ class _Search:
         if key not in self._answers:
             self._answers[key] = await question(self._hass, about)
         return self._answers[key]
-
-
-def _entered_by_hand(entry: CoreElecConfigEntry) -> set[str]:
-    """Return the add-ons whose page the user entered."""
-    pages = entry.get_subentries_of_type(ADD_ON)
-    return {add_on_id for page in pages for add_on_id in page.data[CONF_ADD_ONS]}
 
 
 def _parse(output: str) -> dict[str, list[str]]:

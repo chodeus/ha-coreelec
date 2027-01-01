@@ -3,7 +3,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from functools import partial
 import re
 from typing import Final, override
 
@@ -72,12 +71,13 @@ def _follow_system(
 ) -> None:
     """Create the entity as soon as GitHub has a release for this type of box."""
     box = entry.runtime_data
-    build = box.data.build
+    version, build = box.data.version, box.data.build
 
     @callback
     def _start_again() -> None:
-        if box.data.build != build:
-            # Another system was installed: its releases can be on another page.
+        if (box.data.version, box.data.build) != (version, build):
+            # Another system was installed: its releases can be on another page, and
+            # the device still has the old version.
             hass.config_entries.async_schedule_reload(entry.entry_id)
 
     entry.async_on_unload(box.async_add_listener(_start_again))
@@ -194,14 +194,8 @@ def _add_on(key: str, add_on_id: str, name: str) -> ReleaseDescription:
         translation_placeholders={"name": name},
         title=name,
         file=zip_of(add_on_id),
-        installed_fn=partial(_installed_add_on, add_on_id),
+        installed_fn=lambda box: box.kodi.installed_version(add_on_id),
     )
-
-
-def _installed_add_on(add_on_id: str, box: CoreElecCoordinator) -> str | None:
-    add_ons = box.kodi.add_ons
-    add_on = add_ons.installed.get(add_on_id) if add_ons else None
-    return add_on.version if add_on else None
 
 
 class ReleaseUpdate(CoreElecEntity, UpdateEntity):

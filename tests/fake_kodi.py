@@ -19,6 +19,7 @@ ORDERS = {
     "Application.SetVolume",
     "Input.ButtonEvent",
     "Input.Home",
+    "Input.SendText",
     "Player.GoTo",
     "Player.PlayPause",
     "Player.Seek",

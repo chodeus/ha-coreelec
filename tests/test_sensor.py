@@ -62,7 +62,7 @@ async def _wait(hass: HomeAssistant, seconds: int = 61) -> None:
 
 
 async def test_icons(hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox) -> None:
-    """Without one, a sensor or button looks like every other."""
+    """Without one, an entity looks like every other of its kind."""
     box.kodi.update_mode = 1
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
@@ -72,7 +72,7 @@ async def test_icons(hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox) 
     without_icon = [
         entity.entity_id
         for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
-        if entity.domain in {"button", "sensor"}
+        if entity.domain in {"button", "sensor", "text"}
         and entity.original_device_class is None
         and not icons[entity.domain].get(entity.translation_key, {}).get("default")
     ]
@@ -179,6 +179,7 @@ async def test_chip_temperature_is_not_the_rooms(
         ("media_player", None),
         ("sensor", None),
         ("sensor", EntityCategory.DIAGNOSTIC),
+        ("text", None),
     }
 
 

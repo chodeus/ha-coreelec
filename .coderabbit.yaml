@@ -31,6 +31,10 @@ reviews:
           the new_identity warning first.
         - The password never appears in a log line or an exception. Nor does an address
           of a file or picture from Kodi, which can hold a Plex token.
+        - The integration never puts a text that the user types for Kodi into a state,
+          a log line or an exception. Home Assistant itself does, with one over 255
+          characters, before the integration gets it.
+        - The diagnostics file has only what the README says about it.
         - A picture that the player serves runs in Home Assistant's own web page: only
           JPEG, PNG and WebP may pass. A file is read from the box only in Kodi's folder
           for pictures, under a name that fully matches STORED in picture.py.

@@ -23,7 +23,7 @@ from homeassistant.const import (
     Platform,
 )
 from homeassistant.core import HomeAssistant, State
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
@@ -402,6 +402,31 @@ async def test_update_that_was_installed(
     assert notice.state == STATE_ON
     assert notice.attributes["latest_version"].endswith("_20261231102731")
     assert github.asked == [OFFICIAL, OFFICIAL, CUSTOM]
+
+
+@pytest.mark.parametrize(
+    "site",
+    ["https://github.com/", "https://git.example.org/"],
+    ids=["from GitHub", "from elsewhere"],
+)
+async def test_version_in_the_device_info(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    freezer: FrozenDateTimeFactory,
+    site: str,
+) -> None:
+    old = _runs("22.0-Piers_rc1", "2026-10-02T01:00Z")
+    box.output = old.replace("https://github.com/", site)
+    await _add(hass, entry)
+    devices = dr.async_get(hass)
+    (device,) = dr.async_entries_for_config_entry(devices, entry.entry_id)
+    assert device.sw_version == "22.0-Piers_rc1"
+
+    box.output = box.output.replace("Piers_rc1", "Piers_rc2")
+    await _wait(hass, freezer, timedelta(seconds=61))
+
+    assert devices.async_get(device.id).sw_version == "22.0-Piers_rc2"
 
 
 @pytest.mark.parametrize(
