@@ -48,7 +48,7 @@
       },
       "user": {
         "title": "Add a CoreELEC box",
-        "description": "Home Assistant reads the box over SSH once a minute. Turn SSH on first: in the CoreELEC settings on the box, under Services.",
+        "description": "Home Assistant reads and controls the box over SSH. Turn SSH on first: in the CoreELEC settings on the box, under Services.",
         "data": {
           "host": "Host",
           "password": "Password",
@@ -64,7 +64,7 @@
       },
       "zeroconf_confirm": {
         "title": "Add this CoreELEC box",
-        "description": "Home Assistant found **{name}** on your network. It will read the box over SSH once a minute.",
+        "description": "Home Assistant found **{name}** on your network. It will read and control the box over SSH.",
         "data": {
           "password": "Password"
         },

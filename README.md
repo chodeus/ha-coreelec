@@ -1,6 +1,6 @@
 # CoreELEC for Home Assistant
 
-Shows how a CoreELEC box is doing, as sensors in Home Assistant: CPU, GPU, memory, storage, network, temperature, picture output, services and uptime. Two buttons restart Kodi or the whole box. It reads the box over SSH once a minute and installs nothing on it.
+Shows how a CoreELEC box is doing, as sensors in Home Assistant: CPU, GPU, memory, storage, network, temperature, picture output, services and uptime. Two buttons restart Kodi or the whole box. It works over SSH and installs nothing on the box.
 
 ## Boxes
 
@@ -54,7 +54,9 @@ If the box is not offered, choose **Add integration**, then **CoreELEC**, and en
 | Uptime | When the box was started |
 | System version | The installed CoreELEC version |
 
-A sensor appears once the box has given a value for it. CPU usage and network speed need two readings, so they follow a few seconds after the rest. A box that has never had swap or a network cable gets no sensor for it.
+Home Assistant reads the box once a minute. CPU usage and network speed need two readings, so after the first one, and after a restart of the box, the next one follows within seconds.
+
+A sensor appears once the box has given a value for it. A box that has never had swap or a network cable gets no sensor for it.
 
 ## Buttons
 

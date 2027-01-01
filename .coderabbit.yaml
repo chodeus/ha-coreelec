@@ -20,7 +20,7 @@ reviews:
         Home Assistant custom integration that reads and restarts a CoreELEC box over SSH.
         - Commands run as root on the box. Each one stays a constant: flag anything
           typed by a user, or read from the box, that gets into one. COMMAND in
-          probe.py runs every minute and only reads.
+          probe.py only reads.
         - The password goes only to the box whose host key was saved, or to a new
           address that the user submitted: the box shows its host key nowhere, so there
           is nothing to compare it with. Another key at the address of a saved box needs
