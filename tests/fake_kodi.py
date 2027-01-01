@@ -1,0 +1,96 @@
+"""A Kodi that answers like the real one, at its port inside the fake box."""
+
+from copy import deepcopy
+import json
+from pathlib import Path
+from typing import Any, override
+
+import asyncssh
+from asyncssh.constants import OPEN_ADMINISTRATIVELY_PROHIBITED, OPEN_CONNECT_FAILED
+
+# What a real Kodi 21.2 answered to these questions while it played each thing.
+RECORDED = json.loads((Path(__file__).parent / "fixtures" / "kodi.json").read_text())
+
+
+class _Client(asyncssh.SSHTCPSession[bytes]):
+    def __init__(self, kodi: FakeKodi) -> None:
+        self._kodi = kodi
+
+    @override
+    def connection_made(self, chan: asyncssh.SSHTCPChannel[bytes]) -> None:
+        self.channel = chan
+        self._kodi.clients.append(self)
+
+    @override
+    def connection_lost(self, exc: Exception | None) -> None:
+        self._kodi.clients.remove(self)
+
+    @override
+    def data_received(self, data: bytes, datatype: asyncssh.DataType) -> None:
+        request = json.loads(data)
+        if not self._kodi.is_stuck:
+            answer = self._kodi.answer(request["method"], request["params"])
+            self.send({"id": request["id"], "jsonrpc": "2.0", **answer})
+
+    def send(self, *messages: dict[str, Any]) -> None:
+        """Send messages with nothing between them, and cut at an awkward place."""
+        text = "".join(json.dumps(message, ensure_ascii=False) for message in messages)
+        data = text.encode()
+        # Inside the first character that takes more than one byte, if there is one.
+        special = (place for place, byte in enumerate(data) if byte > 0x7F)
+        cut = next(special, len(data) // 2) + 1
+        self.channel.write(data[:cut])
+        self.channel.write(data[cut:])
+
+
+class FakeKodi:
+    """Kodi: change its attributes to change what it does next."""
+
+    def __init__(self) -> None:
+        self.is_on = True
+        self.is_allowed = True
+        self.is_stuck = False
+        self.answers: dict[str, Any] = deepcopy(RECORDED["nothing"])
+        self.clients: list[_Client] = []
+
+    def connect(self, host: str, port: int) -> _Client:
+        """Return a new connection, or refuse it like the box does."""
+        if not self.is_allowed:
+            raise asyncssh.ChannelOpenError(
+                OPEN_ADMINISTRATIVELY_PROHIBITED, "open failed"
+            )
+        if not self.is_on or (host, port) != ("localhost", 9090):
+            raise asyncssh.ChannelOpenError(OPEN_CONNECT_FAILED, "Connection refused")
+        return _Client(self)
+
+    def quit(self) -> None:
+        """Stop Kodi, with everyone that is connected."""
+        self.is_on = False
+        for client in self.clients:
+            client.channel.close()
+
+    def play(self, what: str) -> None:
+        """Start one of the things that were recorded."""
+        self.answers = deepcopy(RECORDED[what])
+        self.announce("Player.OnPlay", "Player.OnAVStart")
+
+    def announce(self, *methods: str) -> None:
+        """Tell everyone that is connected what happened."""
+        params = {"data": None, "sender": "xbmc"}
+        messages = [
+            {"jsonrpc": "2.0", "method": method, "params": params} for method in methods
+        ]
+        for client in self.clients:
+            client.send(*messages)
+
+    def answer(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        """Return the answer to a question: only what it asks for, like the real one."""
+        active = self.answers["Player.GetActivePlayers"] or []
+        players = [None, *(player["playerid"] for player in active)]
+        if method not in self.answers or params.get("playerid") not in players:
+            return {"error": {"code": -32100, "message": "Failed to execute method."}}
+        answer = self.answers[method]
+        for names in params.values():
+            if isinstance(names, list) and answer is not None:
+                answer = {name: answer[name] for name in names if name in answer}
+        return {"result": answer}

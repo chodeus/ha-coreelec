@@ -6,6 +6,8 @@ from typing import override
 
 import asyncssh
 
+from .fake_kodi import FakeKodi
+
 # What a Ugoos AM9 Pro printed for COMMAND; its addresses and IDs are replaced.
 OUTPUT = (Path(__file__).parent / "fixtures" / "ugoos_am9_pro.txt").read_text()
 MAC = "02:00:00:00:00:01"
@@ -68,12 +70,19 @@ class _Login(asyncssh.SSHServer):
         self._box.passwords_seen.append(password)
         return (username, password) == ("root", self._box.password)
 
+    @override
+    def connection_requested(
+        self, dest_host: str, dest_port: int, orig_host: str, orig_port: int
+    ) -> asyncssh.SSHTCPSession[bytes]:
+        return self._box.kodi.connect(dest_host, dest_port)
+
 
 class FakeBox:
     """The box: change its attributes to change what it does next."""
 
     def __init__(self) -> None:
         self.output = OUTPUT
+        self.kodi = FakeKodi()
         self.password = "Qm4-correct"
         self.status = 0
         self.loses_connection = False

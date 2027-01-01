@@ -6,12 +6,16 @@ from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any, Final
 
 import asyncssh
+from asyncssh.constants import OPEN_CONNECT_FAILED
 
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 
 from .const import CONF_HOST_KEY
 
 TIMEOUT: Final = 20
+
+# Kodi accepts JSON-RPC here, by default only from programs on the box itself.
+KODI_PORT: Final = 9090
 
 # A box has several host keys. This fixed order always gets the same one, which
 # is how a saved box is recognized; asyncssh's own order changes with its version.
@@ -39,8 +43,12 @@ class CoreElecInterruptedError(CoreElecError):
     """The command had started, but gave no result."""
 
 
+class KodiOffError(CoreElecError):
+    """The box works, but nothing on it answers at Kodi's port."""
+
+
 @asynccontextmanager
-async def _ssh_errors() -> AsyncIterator[None]:
+async def ssh_errors() -> AsyncIterator[None]:
     """Give SSH work a time limit and raise its failures as our own errors."""
     try:
         async with asyncio.timeout(TIMEOUT):
@@ -55,7 +63,7 @@ async def _ssh_errors() -> AsyncIterator[None]:
 
 async def async_get_host_key(host: str, port: int) -> str:
     """Return the host key of the SSH server at this address."""
-    async with _ssh_errors():
+    async with ssh_errors():
         key = await asyncssh.get_server_host_key(
             host, port, server_host_key_algs=HOST_KEY_TYPES, config=None
         )
@@ -77,10 +85,34 @@ class CoreElecClient:
         """Run a command on the box and return what it printed."""
         async with self._lock:
             try:
-                async with _ssh_errors():
-                    return await self._async_run(command)
+                async with ssh_errors():
+                    result = await self._async_run(command)
             except CoreElecError:
                 await self._async_drop()
+                raise
+        if result.exit_status != 0:
+            raise CoreElecError(f"The command ended with status {result.exit_status}")
+        return str(result.stdout)
+
+    async def async_connect_kodi(self, session: asyncssh.SSHTCPSession[str]) -> None:
+        """Connect this session to Kodi, through the connection that is open now."""
+        connection = self._connection
+        if connection is None or connection.is_closed():
+            raise CoreElecError("There is no connection to the box")
+        async with ssh_errors():
+            try:
+                await connection.create_connection(
+                    lambda: session,
+                    "localhost",
+                    KODI_PORT,
+                    encoding="utf-8",
+                    errors="replace",
+                )
+            except asyncssh.ChannelOpenError as err:
+                # A lost SSH connection has the same code, and closes a moment later.
+                await asyncio.sleep(0)
+                if err.code == OPEN_CONNECT_FAILED and not connection.is_closed():
+                    raise KodiOffError("Kodi does not answer") from err
                 raise
 
     async def async_close(self) -> None:
@@ -88,7 +120,7 @@ class CoreElecClient:
         async with self._lock:
             await self._async_drop()
 
-    async def _async_run(self, command: str) -> str:
+    async def _async_run(self, command: str) -> asyncssh.SSHCompletedProcess:
         if self._connection is None or self._connection.is_closed():
             self._connection = await self._async_connect()
         result = await self._connection.run(command, errors="replace")
@@ -96,9 +128,7 @@ class CoreElecClient:
         # gives a signal. Neither raises an error by itself.
         if result.exit_status is None or result.exit_signal:
             raise CoreElecInterruptedError("The command was cut off")
-        if result.exit_status != 0:
-            raise CoreElecError(f"The command ended with status {result.exit_status}")
-        return str(result.stdout)
+        return result
 
     async def _async_connect(self) -> asyncssh.SSHClientConnection:
         host_key = asyncssh.import_public_key(self._data[CONF_HOST_KEY])

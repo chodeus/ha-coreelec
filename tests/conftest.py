@@ -7,7 +7,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 import pytest_socket
 
-from custom_components.coreelec.client import async_get_host_key
+from custom_components.coreelec.client import CoreElecClient, async_get_host_key
 from custom_components.coreelec.const import CONF_HOST_KEY, DOMAIN
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.core import HomeAssistant
@@ -46,6 +46,14 @@ async def saved(login: dict[str, Any]) -> dict[str, Any]:
     """Return what Home Assistant keeps after the box was added."""
     host_key = await async_get_host_key(login[CONF_HOST], login[CONF_PORT])
     return {**login, CONF_HOST_KEY: host_key}
+
+
+@pytest.fixture
+async def client(saved: dict[str, Any]) -> AsyncIterator[CoreElecClient]:
+    """Return a client for the box, not connected yet."""
+    client = CoreElecClient(saved)
+    yield client
+    await client.async_close()
 
 
 @pytest.fixture

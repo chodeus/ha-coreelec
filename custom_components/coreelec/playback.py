@@ -1,0 +1,124 @@
+"""What Kodi plays, as its own screens show it."""
+
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, replace
+from datetime import datetime
+from typing import Any, Final
+
+from homeassistant.components.media_player.const import MediaPlayerState, MediaType
+from homeassistant.util import dt as dt_util
+
+from .kodi import KodiError
+
+# Kodi can show pictures while it plays music: the first of these players counts.
+PLAYERS: Final = ("video", "audio", "picture")
+
+# None for a picture: Kodi announces the first one before it knows the name.
+TITLES: Final = {"video": "VideoPlayer.Title", "audio": "MusicPlayer.Title"}
+SERIES: Final = "VideoPlayer.TVShowTitle"
+SEASON: Final = "VideoPlayer.Season"
+EPISODE: Final = "VideoPlayer.Episode"
+ARTIST: Final = "MusicPlayer.Artist"
+ALBUM: Final = "MusicPlayer.Album"
+# Pendulum, PM4K and Una set this while the theme music in their menus plays.
+THEME_MUSIC: Final = "Window(10000).Property(script.plex.theme_playing)"
+TEXTS: Final = (*TITLES.values(), SERIES, SEASON, EPISODE, ARTIST, ALBUM, THEME_MUSIC)
+IS_FILM: Final = "VideoPlayer.Content(movies)"
+PROGRESS: Final = ("speed", "time", "totaltime", "canseek")
+
+# Kodi's clock and ours may differ by this many seconds without a jump.
+TOLERANCE: Final = 2
+
+
+@dataclass(frozen=True, slots=True)
+class Position:
+    """How far something has played, and when that was read."""
+
+    seconds: int
+    at: datetime
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class Playback:
+    """What Kodi plays; None is something that it did not say."""
+
+    state: MediaPlayerState
+    player: int | None = None
+    content_type: MediaType | None = None
+    title: str | None = None
+    series: str | None = None
+    season: str | None = None
+    episode: str | None = None
+    artist: str | None = None
+    album: str | None = None
+    can_seek: bool = False
+    duration: int | None = None
+    position: Position | None = None
+
+    def only_went_on_since(self, old: Playback) -> bool:
+        """Tell if nothing but the time has changed, as a user expects it to."""
+        if replace(self, position=old.position) != old:
+            return False
+        if self.position is None or old.position is None:
+            return True
+        expected = float(old.position.seconds)
+        if self.state is MediaPlayerState.PLAYING:
+            expected += (self.position.at - old.position.at).total_seconds()
+        return abs(self.position.seconds - expected) <= TOLERANCE
+
+
+async def async_get_playback(ask: Callable[..., Awaitable[Any]]) -> Playback:
+    """Ask Kodi what it plays."""
+    try:
+        return await _async_get_playback(ask)
+    except (LookupError, TypeError) as err:
+        # It answers with nothing while it quits.
+        raise KodiError(f"Kodi gave an incomplete answer: {err!r}") from err
+
+
+async def _async_get_playback(ask: Callable[..., Awaitable[Any]]) -> Playback:
+    active = await ask("Player.GetActivePlayers")
+    players = {player["type"]: player["playerid"] for player in active}
+    kind = next((kind for kind in PLAYERS if kind in players), None)
+    if kind is None:
+        return Playback(state=MediaPlayerState.IDLE)
+    # Not Player.GetItem: it has no title for what an add-on plays a second time.
+    label = await ask("XBMC.GetInfoLabels", labels=TEXTS)
+    if kind == "audio" and label[THEME_MUSIC]:
+        return Playback(state=MediaPlayerState.IDLE)
+    content = await ask("XBMC.GetInfoBooleans", booleans=[IS_FILM])
+    progress = await ask(
+        "Player.GetProperties", playerid=players[kind], properties=PROGRESS
+    )
+    duration = _seconds(progress["totaltime"])
+    now = Position(_seconds(progress["time"]), dt_util.utcnow())
+    return Playback(
+        state=MediaPlayerState.PLAYING
+        if progress["speed"]
+        else MediaPlayerState.PAUSED,
+        player=players[kind],
+        content_type=_content_type(kind, bool(label[SERIES]), content[IS_FILM]),
+        title=label.get(TITLES.get(kind)) or None,
+        series=label[SERIES] or None,
+        season=label[SEASON] or None,
+        episode=label[EPISODE] or None,
+        artist=label[ARTIST] or None,
+        album=label[ALBUM] or None,
+        can_seek=progress["canseek"],
+        duration=duration or None,
+        position=now if duration else None,
+    )
+
+
+def _content_type(kind: str, is_episode: bool, is_film: bool) -> MediaType:
+    if kind == "audio":
+        return MediaType.MUSIC
+    if kind == "picture":
+        return MediaType.IMAGE
+    if is_episode:
+        return MediaType.TVSHOW
+    return MediaType.MOVIE if is_film else MediaType.VIDEO
+
+
+def _seconds(time: Mapping[str, int]) -> int:
+    return time["hours"] * 3600 + time["minutes"] * 60 + time["seconds"]
