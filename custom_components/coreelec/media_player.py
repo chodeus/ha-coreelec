@@ -102,16 +102,14 @@ class CoreElecPlayer(KodiEntity, MediaPlayerEntity):
     @override
     async def async_media_play(self) -> None:
         """Go on after a pause, or start a slideshow at the picture that is open."""
-        is_still = self.state is MediaPlayerState.PAUSED
-        is_picture = self.media_content_type is MediaType.IMAGE
-        play = "toggle" if is_still and is_picture else True
+        play = "toggle" if self._is_still_picture else True
         await self._async_ask_player("Player.PlayPause", play=play)
 
     @override
     async def async_media_pause(self) -> None:
         """Pause."""
         # With one picture open, this would start a slideshow.
-        if self.state is not MediaPlayerState.PAUSED:
+        if not self._is_still_picture:
             await self._async_ask_player("Player.PlayPause", play=False)
 
     @override
@@ -146,6 +144,11 @@ class CoreElecPlayer(KodiEntity, MediaPlayerEntity):
     async def async_volume_down(self) -> None:
         """Turn the volume down by one step."""
         await self._async_ask("Application.SetVolume", volume="decrement")
+
+    @property
+    def _is_still_picture(self) -> bool:
+        is_still = self.state is MediaPlayerState.PAUSED
+        return is_still and self.media_content_type is MediaType.IMAGE
 
     async def _async_ask_player(self, method: str, **params: Any) -> None:
         playback = self._kodi.playback

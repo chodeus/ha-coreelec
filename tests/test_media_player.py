@@ -546,6 +546,21 @@ async def test_play_pause_follows_what_kodi_does(
     assert [params["play"] for _, params in box.kodi.orders] == [False, True]
 
 
+async def test_pause_right_after_play(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.play("film")
+    box.kodi.answers["Player.GetProperties"]["speed"] = 0
+    await _set_up(hass, entry)
+
+    await _control(hass, "media_play")
+    # Here the film goes on, but Home Assistant still shows it as paused.
+    assert _shown(hass)["state"] == "paused"
+    await _control(hass, "media_pause")
+
+    assert [params["play"] for _, params in box.kodi.orders] == [True, False]
+
+
 async def test_controls_when_nothing_plays(
     hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
 ) -> None:

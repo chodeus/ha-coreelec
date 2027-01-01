@@ -202,7 +202,7 @@ async def async_setup_entry(
     entry: CoreElecConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Create each sensor as soon as the box has given its first value."""
+    """Create format sensors and known ones now, each new one with its first value."""
     async_add_entities(FormatSensor(entry.runtime_data, sensor) for sensor in FORMATS)
     waiting = [CoreElecSensor(entry.runtime_data, sensor) for sensor in SENSORS]
     registry = er.async_get(hass)

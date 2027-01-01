@@ -34,7 +34,8 @@ reviews:
         - Every failure in the config flow ends in a message that tells the user what
           to do. Flag a message that is untrue in some case that leads to it.
         - A value the box did not give is None, never 0.
-        - Texts live in translations/en.json only; there is no strings.json.
+        - Texts live in translations/en.json only; there is no strings.json. The names of
+          formats stay in formats.py: Home Assistant only translates a state as a whole.
     - path: "tests/**"
       instructions: |
         - Tests talk to a real SSH server, tests/fake_box.py. Flag a mock of asyncssh
