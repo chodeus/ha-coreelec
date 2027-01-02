@@ -14,10 +14,7 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import (
-    async_track_entity_registry_updated_event,
-    async_track_state_change_event,
-)
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.selector import EntitySelector, EntitySelectorConfig
 
 from .const import CONF_SOUND_SYSTEM, DOMAIN
@@ -77,23 +74,4 @@ def async_get_selector(hass: HomeAssistant) -> EntitySelector:
     ]
     return EntitySelector(
         EntitySelectorConfig(domain=Platform.MEDIA_PLAYER, exclude_entities=boxes)
-    )
-
-
-@callback
-def async_follow_new_id(hass: HomeAssistant, entry: CoreElecConfigEntry) -> None:
-    """Keep the choice of the user when their player gets another entity ID."""
-    if (entity_id := entry.options.get(CONF_SOUND_SYSTEM)) is None:
-        return
-
-    @callback
-    def renamed(event: Event[er.EventEntityRegistryUpdatedData]) -> None:
-        if "old_entity_id" not in event.data:
-            return
-        options = {**entry.options, CONF_SOUND_SYSTEM: event.data["entity_id"]}
-        hass.config_entries.async_update_entry(entry, options=options)
-        hass.config_entries.async_schedule_reload(entry.entry_id)
-
-    entry.async_on_unload(
-        async_track_entity_registry_updated_event(hass, entity_id, renamed)
     )

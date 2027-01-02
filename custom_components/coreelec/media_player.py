@@ -73,8 +73,8 @@ class CoreElecPlayer(KodiEntity, MediaPlayerEntity):
     @override
     def is_volume_muted(self) -> bool | None:
         """Tell what the sound system says; only without that, what Kodi believes."""
-        muted = self._sound_system.is_muted
-        return self._attr_is_volume_muted if muted is None else muted
+        heard = self._sound_system.is_muted
+        return self._attr_is_volume_muted if heard is None else heard
 
     @callback
     @override
@@ -165,27 +165,32 @@ class CoreElecPlayer(KodiEntity, MediaPlayerEntity):
     @override
     async def async_mute_volume(self, mute: bool) -> None:
         """Mute the sound, or bring it back."""
-        if self._sound_system.is_muted is not None:
-            await self._sound_system.async_mute(mute, self._context)
+        heard = self._sound_system.is_muted
+        if heard is mute:
+            # Kodi can have this the other way round, and would then toggle it.
             return
-        await self._async_change_sound("Application.SetMute", mute=mute)
+        done = await self._async_change_sound("Application.SetMute", mute=mute)
         self._kodi.async_expect_mute(mute)
+        if heard is not None and done is mute:
+            # Kodi believed in that already, or changed only its own mute.
+            await self._sound_system.async_mute(mute, self._context)
 
     @property
     def _is_still_picture(self) -> bool:
         is_still = self.state is MediaPlayerState.PAUSED
         return is_still and self.media_content_type is MediaType.IMAGE
 
-    async def _async_change_sound(self, method: str, **params: Any) -> None:
-        await self._async_ask(method, **params)
+    async def _async_change_sound(self, method: str, **params: Any) -> Any:
+        answer = await self._async_ask(method, **params)
         # Kodi announces nothing if a sound system on HDMI takes the order.
         self.coordinator.async_read_after(SOON)
+        return answer
 
     async def _async_ask_player(self, method: str, **params: Any) -> None:
         playback = self._kodi.playback
         if playback is not None and playback.player is not None:
             await self._async_ask(method, playerid=playback.player, **params)
 
-    async def _async_ask(self, method: str, **params: Any) -> None:
+    async def _async_ask(self, method: str, **params: Any) -> Any:
         with action_errors():
-            await self._kodi.async_request(method, **params)
+            return await self._kodi.async_request(method, **params)

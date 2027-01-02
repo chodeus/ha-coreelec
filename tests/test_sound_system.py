@@ -11,11 +11,9 @@ from homeassistant.components.media_player import (
     MediaPlayerState,
 )
 from homeassistant.const import ATTR_ENTITY_ID
-from homeassistant.core import HomeAssistant, State, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import InvalidData
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.setup import async_setup_component
 
 from .fake_box import FakeBox
@@ -36,10 +34,15 @@ class Soundbar(MediaPlayerEntity):
     _attr_is_volume_muted = False
     failure: str | None = None
 
+    def __init__(self) -> None:
+        # Each mute that Home Assistant gave it, not those of its own remote.
+        self.orders: list[bool] = []
+
     @override
     async def async_mute_volume(self, mute: bool) -> None:
         if self.failure is not None:
             raise HomeAssistantError(self.failure)
+        self.orders.append(mute)
         self.show(is_volume_muted=mute)
 
     def show(self, **changes: Any) -> None:
@@ -94,6 +97,12 @@ async def _mute(hass: HomeAssistant, is_muted: bool) -> None:
     await hass.async_block_till_done()
 
 
+def _kodi_was_asked_for(box: FakeBox) -> list[bool]:
+    """Return each mute that Kodi was asked for."""
+    assert {method for method, _ in box.kodi.orders} <= {"Application.SetMute"}
+    return [params["mute"] for _, params in box.kodi.orders]
+
+
 @pytest.mark.usefixtures("kodi_that_believes_in_a_mute")
 async def test_player_shows_the_mute_of_the_sound_system(
     hass: HomeAssistant, entry: MockConfigEntry, soundbar: Soundbar
@@ -113,19 +122,77 @@ async def test_player_shows_the_mute_of_the_sound_system(
     assert _is_muted(hass) is False
 
 
-@pytest.mark.usefixtures("kodi_that_believes_in_a_mute")
-async def test_mute_goes_to_the_sound_system(
+async def test_mute_goes_through_kodi_to_a_sound_system_on_hdmi(
     hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, soundbar: Soundbar
 ) -> None:
-    """Kodi takes no mute that it believes it has already."""
+    """Kodi has the mute right: only a mute through Kodi keeps it that way."""
+    box.kodi.has_sound_system = True
     await _add_box(hass, entry)
     await _choose(hass, entry, SOUNDBAR)
 
     await _mute(hass, True)
 
-    assert hass.states.get(SOUNDBAR).attributes["is_volume_muted"] is True
+    assert _kodi_was_asked_for(box) == [True]
+    assert soundbar.orders == []
+    # The key that Kodi sends over HDMI arrives.
+    box.kodi.mute(True)
+    soundbar.show(is_volume_muted=True)
+    await hass.async_block_till_done()
     assert _is_muted(hass) is True
-    assert box.kodi.orders == []
+
+
+@pytest.mark.parametrize("is_muted", [True, False], ids=["mute", "no_mute"])
+async def test_sound_system_gets_the_mute_that_kodi_believes_it_has_already(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    soundbar: Soundbar,
+    is_muted: bool,
+) -> None:
+    """Kodi sends no key over HDMI for what it believes in already."""
+    box.kodi.has_sound_system = True
+    box.kodi.mute(is_muted)
+    soundbar.show(is_volume_muted=not is_muted)
+    await _add_box(hass, entry)
+    await _choose(hass, entry, SOUNDBAR)
+
+    await _mute(hass, is_muted)
+
+    assert _kodi_was_asked_for(box) == [is_muted]
+    assert soundbar.orders == [is_muted]
+    assert _is_muted(hass) is is_muted
+
+
+@pytest.mark.usefixtures("kodi_that_believes_in_a_mute")
+async def test_nothing_is_asked_for_what_the_player_shows_already(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, soundbar: Soundbar
+) -> None:
+    """Kodi would send the key that mutes the sound system."""
+    await _add_box(hass, entry)
+    await _choose(hass, entry, SOUNDBAR)
+
+    await _mute(hass, False)
+
+    assert _kodi_was_asked_for(box) == []
+    assert soundbar.orders == []
+    assert _is_muted(hass) is False
+
+
+async def test_sound_system_gets_the_mute_that_only_kodi_took(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, soundbar: Soundbar
+) -> None:
+    """Nothing on HDMI takes the mute here: Kodi mutes itself and says so."""
+    await _add_box(hass, entry)
+    await _choose(hass, entry, SOUNDBAR)
+
+    await _mute(hass, True)
+    assert soundbar.orders == [True]
+    assert _is_muted(hass) is True
+
+    await _mute(hass, False)
+    assert _is_muted(hass) is False
+    assert soundbar.orders == [True, False]
+    assert _kodi_was_asked_for(box) == [True, False]
 
 
 @pytest.mark.parametrize(
@@ -151,19 +218,18 @@ async def test_kodi_has_the_mute_while_the_sound_system_does_not_say(
     assert _is_muted(hass) is True
 
     await _mute(hass, False)
-    assert box.kodi.orders == [("Application.SetMute", {"mute": False})]
+    assert _kodi_was_asked_for(box) == [False]
+    assert soundbar.orders == []
+    assert _is_muted(hass) is False
 
-    box.kodi.orders.clear()
     soundbar.show(state=MediaPlayerState.ON, available=True, is_volume_muted=True)
     await hass.async_block_till_done()
     assert _is_muted(hass) is True
-    await _mute(hass, False)
-    assert _is_muted(hass) is False
-    assert box.kodi.orders == []
 
 
+@pytest.mark.usefixtures("kodi_that_believes_in_a_mute")
 async def test_user_sees_why_the_sound_system_took_no_mute(
-    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, soundbar: Soundbar
+    hass: HomeAssistant, entry: MockConfigEntry, soundbar: Soundbar
 ) -> None:
     await _add_box(hass, entry)
     await _choose(hass, entry, SOUNDBAR)
@@ -173,7 +239,6 @@ async def test_user_sees_why_the_sound_system_took_no_mute(
         await _mute(hass, True)
 
     assert _is_muted(hass) is False
-    assert box.kodi.orders == []
 
 
 async def test_form_offers_every_player_but_the_box(
@@ -207,34 +272,3 @@ async def test_sound_system_can_be_taken_out_again(
     await _choose(hass, entry, None)
 
     assert _is_muted(hass) is True
-
-
-@pytest.mark.usefixtures("kodi_that_believes_in_a_mute", "soundbar")
-async def test_sound_system_that_gets_another_entity_id(
-    hass: HomeAssistant, entry: MockConfigEntry
-) -> None:
-    await _add_box(hass, entry)
-    await _choose(hass, entry, SOUNDBAR)
-
-    er.async_get(hass).async_update_entity(SOUNDBAR, new_entity_id="media_player.tv")
-    await hass.async_block_till_done(wait_background_tasks=True)
-
-    assert _is_muted(hass) is False
-
-
-@pytest.mark.usefixtures("soundbar")
-async def test_player_stays_when_the_sound_system_gets_another_name(
-    hass: HomeAssistant, entry: MockConfigEntry
-) -> None:
-    """Only another entity ID makes Home Assistant load the box again."""
-    await _add_box(hass, entry)
-    await _choose(hass, entry, SOUNDBAR)
-    shown: list[State | None] = []
-    note = callback(lambda event: shown.append(event.data["new_state"]))
-    async_track_state_change_event(hass, PLAYER, note)
-
-    er.async_get(hass).async_update_entity(SOUNDBAR, name="Cinema")
-    await hass.async_block_till_done(wait_background_tasks=True)
-
-    assert hass.states.get(SOUNDBAR).name == "Cinema"
-    assert shown == []
