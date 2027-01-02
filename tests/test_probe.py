@@ -230,6 +230,7 @@ def test_color_depth_is_only_taken_from_the_newer_driver(
 def test_colors_need_a_tv_on_hdmi(mode: str) -> None:
     reading = parse(with_line(OUTPUT, "/sys/class/display/mode", mode))
 
+    assert reading.hdr_type is None
     assert reading.color_format is None
     assert reading.color_depth is None
 

@@ -150,7 +150,6 @@ def parse(output: str, previous: Reading | None = None) -> Reading:
     load_1m, load_5m, load_15m = map(float, files["/proc/loadavg"][0].split()[:3])
     temperatures = [int(value) / 1000 for value in _first_lines(files, "/temp")]
     gpu = _first_lines(files, "/mpgpu/utilization")
-    hdr_type = "".join(files["/sys/class/amhdmitx/amhdmitx0/hdmi_hdr_status"])
     picture_mode = _picture_mode("".join(files["/sys/class/display/mode"]))
     # Whatever the driver says: no colors go to no TV, or to one on the AV jack.
     colors = files if picture_mode and "cvbs" not in picture_mode else {}
@@ -187,7 +186,7 @@ def parse(output: str, previous: Reading | None = None) -> Reading:
         cable_speed=_cable_speed(_first_lines(files, "/speed")),
         temperature=round(max(temperatures), 1) if temperatures else None,
         picture_mode=picture_mode,
-        hdr_type=HDR_TYPES.get(hdr_type),
+        hdr_type=HDR_TYPES.get("".join(_first_lines(colors, "/hdmi_hdr_status"))),
         color_format=COLOR_FORMATS.get("".join(_first_lines(colors, "/cs"))),
         color_depth=COLOR_DEPTHS.get("".join(_first_lines(colors, "/cd"))),
         storage_wear=_storage_wear(_first_lines(files, "/life_time")),
