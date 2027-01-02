@@ -5,11 +5,13 @@ from typing import Final
 
 from .coordinator import Kodi
 from .kodi import kodi_errors
+from .playback import IS_SCREENSAVER_ON
 
-# Kodi's own keyboard and number box. Both take a text from any place on them.
+# Kodi's own keyboard and number box. Both take a text from any place on them, and only
+# the keyboard also takes it when something hides it.
 KEYBOARDS: Final = (
     "Window.IsActive(virtualkeyboard)",
-    "Window.IsActive(numericinput)",
+    "Window.IsModalDialogTopmost(numericinput)",
 )
 # PM4K and the players made from it draw their own letters here, which take no text.
 PLAYER_SEARCH: Final = "Window.IsModalDialogTopmost(script-plex-search.xml)"
@@ -19,23 +21,25 @@ FOCUS: Final = "System.CurrentControlID"
 # How often to look if Kodi has done something, and the seconds in between.
 LOOKS: Final = 20
 PAUSE: Final = 0.1
+# Seconds. A screensaver of an add-on needs some time to close its own window.
+WAKE_TIME: Final = 2.0
 
 
 async def async_type(kodi: Kodi, text: str) -> bool:
-    """Type this text and confirm it, and tell if something on the screen took it."""
-    places = (*KEYBOARDS, PLAYER_SEARCH)
-    is_open = await kodi.async_request("XBMC.GetInfoBooleans", booleans=places)
-    with kodi_errors():
-        has_keyboard = any(is_open[keyboard] for keyboard in KEYBOARDS)
-        has_player_search = is_open[PLAYER_SEARCH]
+    """Type this text and confirm it. False means that nothing on the screen took it."""
+    if await _async_is(kodi, IS_SCREENSAVER_ON):
+        # It swallows the first key or action, and can hide what takes the text.
+        await _async_do_nothing(kodi)
+        await sleep(WAKE_TIME)
+    has_keyboard = await _async_is(kodi, *KEYBOARDS)
+    has_player_search = await _async_is(kodi, PLAYER_SEARCH)
     if has_player_search:
         await _async_select_text_box(kodi)
-    await kodi.async_request("Input.SendText", text=text, done=True)
-    if has_keyboard:
-        return True
+    # Before the text, which can move the focus.
     focus = await _async_label(kodi, FOCUS)
-    if focus.startswith("-"):
-        # A setting of Kodi. It can take a text, but Kodi tells nothing about these.
+    await kodi.async_request("Input.SendText", text=text, done=True)
+    if has_keyboard or focus.startswith("-"):
+        # A negative number is a setting of Kodi, which tells nothing about these.
         return True
     is_typed = await _async_becomes(kodi, f"Control.GetLabel({focus}).index(1)", text)
     if is_typed and has_player_search:
@@ -46,8 +50,6 @@ async def async_type(kodi: Kodi, text: str) -> bool:
 
 async def _async_select_text_box(kodi: Kodi) -> None:
     """Give the text box of the player's search the focus."""
-    # A screensaver swallows the first key or action.
-    await _async_do_nothing(kodi)
     if await _async_label(kodi, FOCUS) != PLAYER_TEXT_BOX:
         # Only a letter from a keyboard leads there. The text then replaces it.
         await kodi.async_request("Input.ButtonEvent", button="a", keymap="KB")
@@ -66,6 +68,13 @@ async def _async_becomes(kodi: Kodi, name: str, wanted: str) -> bool:
             return True
         await sleep(PAUSE)
     return False
+
+
+async def _async_is(kodi: Kodi, *names: str) -> bool:
+    """Tell if Kodi says yes to one of these."""
+    answer = await kodi.async_request("XBMC.GetInfoBooleans", booleans=names)
+    with kodi_errors():
+        return any(answer[name] for name in names)
 
 
 async def _async_label(kodi: Kodi, name: str) -> str:

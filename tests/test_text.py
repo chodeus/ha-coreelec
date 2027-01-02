@@ -22,7 +22,15 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.setup import async_setup_component
 
 from .fake_box import FakeBox
-from .fake_screen import MOMENT, Keyboard, PlayerSearch, TextBox
+from .fake_screen import (
+    MOMENT,
+    Cover,
+    JumpingTextBox,
+    Keyboard,
+    PlayerSearch,
+    Screen,
+    TextBox,
+)
 
 KEYBOARD = "text.ugoos_am9_pro_keyboard"
 
@@ -66,13 +74,23 @@ async def _shown(browser: MockHAClientWebSocket, order: dict[str, Any]) -> list[
 
 
 @pytest.mark.parametrize(
-    ("window", "text"),
-    [("virtualkeyboard", 'Amélie 2 "Où"'), ("numericinput", "1234")],
+    ("window", "is_covered", "text"),
+    [
+        ("virtualkeyboard", False, 'Amélie 2 "Où"'),
+        ("virtualkeyboard", True, "Dune"),
+        ("numericinput", False, "1234"),
+    ],
 )
 async def test_text_goes_to_the_keyboard_of_kodi(
-    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, window: str, text: str
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    window: str,
+    is_covered: bool,
+    text: str,
 ) -> None:
-    box.kodi.screen = screen = Keyboard(window)
+    screen = Keyboard(window)
+    box.kodi.screen = Cover(screen) if is_covered else screen
     await _set_up(hass, entry)
     assert hass.states.get(KEYBOARD).state == ""
     states = _watch(hass)
@@ -80,15 +98,19 @@ async def test_text_goes_to_the_keyboard_of_kodi(
     await _type(hass, text)
     await asyncio.sleep(2 * MOMENT)
 
-    assert (screen.text, screen.window) == (text, "")
+    assert (screen.text, screen.windows) == (text, frozenset())
     assert states == ["…", ""]
 
 
-@pytest.mark.parametrize("number", ["12", "-179"], ids=["window", "setting"])
+@pytest.mark.parametrize(
+    "screen",
+    [TextBox("12"), TextBox("-179"), JumpingTextBox("12")],
+    ids=["window", "setting", "search"],
+)
 async def test_text_goes_into_a_text_box(
-    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, number: str
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, screen: TextBox
 ) -> None:
-    box.kodi.screen = screen = TextBox(number)
+    box.kodi.screen = screen
     await _set_up(hass, entry)
 
     await _type(hass, "Evening films")
@@ -97,15 +119,18 @@ async def test_text_goes_into_a_text_box(
     assert screen.text == "Evening films"
 
 
-@pytest.mark.parametrize("has_screensaver", [False, True])
+@pytest.mark.parametrize("screensaver", ["none", "of Kodi", "of an add-on"])
 async def test_player_searches_for_the_text(
-    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, has_screensaver: bool
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, screensaver: str
 ) -> None:
     box.kodi.screen = screen = PlayerSearch()
     await _set_up(hass, entry)
 
     for text in ("Dune", "Alien"):
-        box.kodi.rest(has_screensaver)
+        if screensaver != "none":
+            box.kodi.rest(True)
+        if screensaver == "of an add-on":
+            box.kodi.screen = Cover(screen)
         await _type(hass, text)
         assert screen.query == text
     # It shows in the text box, so only the first text needs it to get there.
@@ -124,9 +149,13 @@ async def test_two_texts_at_once(
     assert screen.query == "Alien"
 
 
+@pytest.mark.parametrize(
+    "screen", [Screen(), Cover(Keyboard("numericinput"))], ids=["home", "covered"]
+)
 async def test_nothing_takes_the_text(
-    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, screen: Screen
 ) -> None:
+    box.kodi.screen = screen
     await _set_up(hass, entry)
 
     with pytest.raises(HomeAssistantError) as error:

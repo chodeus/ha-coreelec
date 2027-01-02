@@ -1,6 +1,7 @@
 """What is open on the screen of the fake Kodi, and what a text does there.
 
-All of this was seen on a real Kodi 21.2 and 22.0, the search on PM4K and Pendulum.
+All of this was seen on a real Kodi 21.2 with PM4K, and on a 22.0 with a player made
+from it.
 """
 
 import asyncio
@@ -9,13 +10,23 @@ from typing import Any, Final, override
 
 # The seconds that Kodi can need for a key or a text after it has said OK.
 MOMENT: Final = 0.05
+# The seconds that a screensaver of an add-on can need to close its window.
+CLOSING: Final = 0.5
+
+
+def _active(name: str) -> str:
+    return f"Window.IsActive({name})"
+
+
+def _topmost(name: str) -> str:
+    return f"Window.IsModalDialogTopmost({name})"
 
 
 class Screen:
     """The home screen, where nothing takes a text."""
 
     # What Kodi answers with yes when it is asked what is open.
-    window = ""
+    windows: frozenset[str] = frozenset()
     # The number of the control that is selected, and of the one that takes a text.
     focus = "9000"
     text_box = ""
@@ -47,13 +58,25 @@ class TextBox(Screen):
         self.focus = self.text_box = number
 
 
+class JumpingTextBox(TextBox):
+    """A text box that selects the results as soon as it has a text."""
+
+    @override
+    def obey(self, method: str, params: dict[str, Any]) -> None:
+        # Kodi can be this fast: the focus has moved before it has said OK.
+        if method == "Input.SendText":
+            self._take(params["text"])
+            self.focus = "13"
+
+
 class Keyboard(Screen):
     """Kodi's own keyboard or number box, with one of its keys selected."""
 
     focus = "300"
 
     def __init__(self, name: str) -> None:
-        self.window = f"Window.IsActive({name})"
+        self.name = name
+        self.windows = frozenset({_active(name), _topmost(name)})
 
     @override
     def obey(self, method: str, params: dict[str, Any]) -> None:
@@ -62,13 +85,30 @@ class Keyboard(Screen):
 
     def _close_with(self, text: str) -> None:
         self.text = text
-        self.window = ""
+        self.windows = frozenset()
+
+
+class Cover(Screen):
+    """A dialog of an add-on that hides another window, like its screensaver does."""
+
+    focus = ""
+
+    def __init__(self, hidden: Screen) -> None:
+        self.hidden = hidden
+        if isinstance(hidden, Keyboard):
+            self.windows = frozenset({_active(hidden.name)})
+
+    @override
+    def obey(self, method: str, params: dict[str, Any]) -> None:
+        # Kodi gives a text to its keyboard wherever that is, but not to its number box.
+        if _active("virtualkeyboard") in self.windows:
+            self.hidden.obey(method, params)
 
 
 class PlayerSearch(Screen):
     """The letters that PM4K draws, with the first one selected."""
 
-    window = "Window.IsModalDialogTopmost(script-plex-search.xml)"
+    windows = frozenset({_topmost("script-plex-search.xml")})
     focus = "1001"
     text_box = "650"
     # What the player searches for.

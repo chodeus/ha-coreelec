@@ -1,5 +1,6 @@
 """A Kodi that answers like the real one, at its port inside the fake box."""
 
+import asyncio
 from collections.abc import Callable
 from copy import deepcopy
 from functools import partial
@@ -12,7 +13,7 @@ from urllib.parse import unquote
 import asyncssh
 from asyncssh.constants import OPEN_ADMINISTRATIVELY_PROHIBITED, OPEN_CONNECT_FAILED
 
-from .fake_screen import Screen
+from .fake_screen import CLOSING, Cover, Screen
 
 # What a real Kodi 21.2 answered to these questions while it played each thing.
 RECORDED = json.loads((Path(__file__).parent / "fixtures" / "kodi.json").read_text())
@@ -145,6 +146,12 @@ class FakeKodi:
             self.announce("GUI.OnScreensaverActivated")
         else:
             self.announce("GUI.OnScreensaverDeactivated", data={"shuttingdown": False})
+            if isinstance(self.screen, Cover):
+                asyncio.get_running_loop().call_later(CLOSING, self._uncover)
+
+    def _uncover(self) -> None:
+        assert isinstance(self.screen, Cover)
+        self.screen = self.screen.hidden
 
     def announce(self, *methods: str, data: Any = None) -> None:
         """Tell everyone that is connected what happened."""
@@ -211,7 +218,7 @@ class FakeKodi:
             case "XBMC.GetInfoBooleans", {"booleans": list(names)} if (
                 "Window." in names[0]
             ):
-                return {name: name == self.screen.window for name in names}
+                return {name: name in self.screen.windows for name in names}
         return None
 
     def _obey(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
