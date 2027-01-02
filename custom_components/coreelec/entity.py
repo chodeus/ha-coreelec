@@ -37,7 +37,7 @@ class CoreElecEntity(CoordinatorEntity[CoreElecCoordinator]):
 
 
 class KodiEntity(CoreElecEntity):
-    """An entity that shows something about what Kodi plays."""
+    """An entity that shows something that only Kodi knows."""
 
     @property
     @override

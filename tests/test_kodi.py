@@ -360,6 +360,16 @@ async def test_film_without_an_answer_about_the_mute(
     assert (playback.state, playback.title) == (complete.state, complete.title)
 
 
+async def test_idle_kodi_without_an_answer_about_its_screensaver(
+    kodi: KodiSession, box: FakeBox
+) -> None:
+    box.kodi.ignores = {"XBMC.GetInfoBooleans"}
+
+    playback = await async_get_playback(kodi.async_request)
+
+    assert playback == Playback(state=MediaPlayerState.IDLE)
+
+
 async def test_kodi_that_quits_before_it_answers(
     kodi: KodiSession, lost: asyncio.Queue[KodiSession], box: FakeBox
 ) -> None:

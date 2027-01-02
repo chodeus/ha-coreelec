@@ -12,6 +12,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.coreelec import client as client_module
+from custom_components.coreelec.coordinator import MUTE_LAG
 from homeassistant.config_entries import SOURCE_REAUTH
 from homeassistant.const import ATTR_ENTITY_ID, STATE_UNAVAILABLE
 from homeassistant.core import HassJob, HomeAssistant, callback
@@ -581,6 +582,29 @@ async def test_mute_that_a_sound_system_takes_is_shown_at_once(
     await _set_up(hass, entry)
 
     await _control(hass, "volume_mute", is_volume_muted=True)
+    assert _sound(hass) == {"is_volume_muted": True}
+
+    # Kodi is read again while it is still behind.
+    box.kodi.play("film")
+    await _until(hass, state="playing")
+    assert _sound(hass) == {"is_volume_muted": True}
+
+
+async def test_mute_during_a_reading(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.has_sound_system = True
+    await _set_up(hass, entry)
+    orders: list[asyncio.Task[None]] = []
+    # Kodi has just told that it is not muted.
+    box.kodi.after["Application.GetProperties"] = lambda: orders.append(
+        hass.async_create_task(_control(hass, "volume_mute", is_volume_muted=True))
+    )
+
+    box.kodi.play("film")
+    await _until(hass, state="playing")
+    await orders[0]
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     assert _sound(hass) == {"is_volume_muted": True}
 
@@ -609,6 +633,7 @@ async def test_sound_system_that_ends_the_mute(
 
     await _control(hass, key, **data)
     box.kodi.mute(False)
+    await asyncio.sleep(MUTE_LAG)
     await _wait(hass, 6)
 
     assert _sound(hass) == {"is_volume_muted": False}

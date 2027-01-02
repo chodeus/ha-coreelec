@@ -209,6 +209,9 @@ class FakeKodi:
         self.orders.append((method, params))
         if method != "Application.SetMute":
             return {"result": "OK"}
+        if self.has_sound_system:
+            # Kodi follows some time later: let the test call mute().
+            return {"result": self.is_muted}
         self.after[method] = partial(self.mute, params["mute"])
         return {"result": params["mute"]}
 

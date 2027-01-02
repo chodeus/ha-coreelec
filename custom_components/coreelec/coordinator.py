@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from datetime import datetime, timedelta
+from time import monotonic
 from typing import Any, Final, override
 
 from homeassistant.components.media_player.const import MediaPlayerState
@@ -29,6 +30,8 @@ from .releases import ReleaseCoordinator
 QUICK_LOOKS: Final = 12
 # Kodi is read again after an announcement with a name that starts like one of these.
 NEWS: Final = ("Player.", "Application.OnVolumeChanged", "GUI.OnScreensaver")
+# Seconds. If a sound system takes a mute, Kodi itself is behind for a moment.
+MUTE_LAG: Final = 1.0
 
 type CoreElecConfigEntry = ConfigEntry[CoreElecCoordinator]
 
@@ -132,6 +135,8 @@ class Kodi:
         self._reading = False
         self._outdated = False
         self._looks = 0
+        # An answer about the mute counts only if it was asked for after this.
+        self._mute_is_known_at = 0.0
 
     @property
     def is_connected(self) -> bool:
@@ -189,8 +194,9 @@ class Kodi:
 
     @callback
     def async_expect_mute(self, is_muted: bool) -> None:
-        """Show this until the next reading, because Kodi has just taken the order."""
+        """Show this at once, and as long as Kodi itself can be behind."""
         if self.playback is not None:
+            self._mute_is_known_at = monotonic() + MUTE_LAG
             self._async_show(replace(self.playback, is_muted=is_muted))
 
     @callback
@@ -226,7 +232,11 @@ class Kodi:
                 await self._box.client.async_connect_kodi(session)
                 self._session = session
                 self.async_read_add_ons()
-            return await async_get_playback(self._session.async_request)
+            asked_at = monotonic()
+            playback = await async_get_playback(self._session.async_request)
+            if self.playback is not None and asked_at < self._mute_is_known_at:
+                return replace(playback, is_muted=self.playback.is_muted)
+            return playback
         except KodiOffError:
             return Playback(state=MediaPlayerState.OFF)
         except KodiError as err:
@@ -263,6 +273,8 @@ class Kodi:
         if method in {"Player.OnAVStart", "Player.OnStop"}:
             # The TV needs some seconds to change its picture mode.
             self._box.async_read_after(SOON)
+        if method == "Application.OnVolumeChanged":
+            self._mute_is_known_at = 0.0
         if method.startswith(NEWS):
             self.async_read()
 
