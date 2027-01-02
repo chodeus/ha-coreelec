@@ -42,7 +42,7 @@ async def async_type(kodi: Kodi, text: str) -> bool:
         # A negative number is a setting of Kodi, which tells nothing about these.
         return True
     is_typed = await _async_becomes(kodi, f"Control.GetLabel({focus}).index(1)", text)
-    if is_typed and has_player_search:
+    if has_player_search:
         # The player reads its text box at the next action, which can overtake the text.
         await _async_do_nothing(kodi)
     return is_typed

@@ -168,7 +168,7 @@ entity: media_player.coreelec
 
 ## Good to know
 
-- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with two fixed commands, asks Kodi what it plays, whether it is muted or shows its screensaver, which add-ons it has, what it does with their updates and, when you hold an arrow key or type a text, what is open and selected on its screen, and fetches Kodi's copy of the poster; none of this changes anything. Only the controls of the player, the buttons, the keyboard and your messages do, when you use them.
+- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with two fixed commands, asks Kodi what it plays, whether it is muted or shows its screensaver, which add-ons it has, what it does with their updates and, when you hold an arrow key or type a text, what is open and selected on its screen and what a text box there contains, and fetches Kodi's copy of the poster; none of this changes anything. Only the controls of the player, the buttons, the keyboard and your messages do, when you use them.
 - For the update notices, Home Assistant asks GitHub about the projects that your system and your add-ons from a zip file name, and searches there for the IDs of these add-ons. Nothing else about the box is sent.
 - It works inside your home network. Home Assistant connects straight to the box, so nothing has to be reachable from the internet: do not forward the SSH port of the box on your router.
 - The connection is encrypted, and the saved password is only sent to a device with the SSH host key of the box.

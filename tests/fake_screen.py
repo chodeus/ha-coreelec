@@ -10,7 +10,7 @@ from typing import Any, Final, override
 
 # The seconds that Kodi can need for a key or a text after it has said OK.
 MOMENT: Final = 0.05
-# The seconds that a screensaver of an add-on can need to close its window.
+# Seconds. Longer than a screensaver of an add-on took to close its window.
 CLOSING: Final = 0.5
 
 
