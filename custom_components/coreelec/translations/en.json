@@ -165,7 +165,7 @@
       "picture_mode": { "name": "Picture output" },
       "running_services": { "name": "Running services" },
       "storage_usage": { "name": "Storage usage" },
-      "storage_wear": { "name": "Internal storage wear" },
+      "storage_wear": { "name": "Internal storage life used" },
       "swap_usage": { "name": "Swap usage" },
       "version": { "name": "System version" },
       "video_format": {

@@ -110,7 +110,7 @@ async def test_all_sensors(
         "hdr_type": ("sdr", None),
         "color_format": ("ycbcr_422", None),
         "color_depth": ("10", "bit"),
-        "internal_storage_wear": ("10", "%"),
+        "internal_storage_life_used": ("10", "%"),
         "failed_services": ("0", None),
         "last_kodi_crash": ("2026-12-29T00:47:43+00:00", None),
         "system_version": ("22.0-Piers", None),
@@ -341,7 +341,7 @@ async def test_sensors_that_few_need_start_disabled(
         ("/sys/class/display/", "picture_output"),
         ("/sys/class/amhdmitx/", "hdr_type"),
         ("/sys/class/amhdmitx/", "color_depth"),
-        ("/sys/block/", "internal_storage_wear"),
+        ("/sys/block/", "internal_storage_life_used"),
         ("crash:", "last_kodi_crash"),
     ],
 )
