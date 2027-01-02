@@ -1,6 +1,7 @@
 """What Kodi plays, as its own screens show it."""
 
 from collections.abc import Awaitable, Callable, Mapping
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Final
@@ -9,7 +10,7 @@ from homeassistant.components.media_player.const import MediaPlayerState, MediaT
 from homeassistant.util import dt as dt_util
 
 from .formats import audio_format, video_format
-from .kodi import kodi_errors
+from .kodi import KodiError, kodi_errors
 from .picture import Picture, async_find_picture
 
 # Kodi can show pictures while it plays music: the first of these players counts.
@@ -115,6 +116,8 @@ async def async_get_playback(ask: Callable[..., Awaitable[Any]]) -> Playback:
     """Ask Kodi what it plays, and what it knows at any time."""
     with kodi_errors():
         playback = await _async_get_playback(ask)
+    # The player can do without these two.
+    with suppress(KodiError), kodi_errors():
         sound = await ask("Application.GetProperties", properties=["muted"])
         screen = await ask("XBMC.GetInfoBooleans", booleans=[IS_SCREENSAVER_ON])
         return replace(
@@ -122,6 +125,7 @@ async def async_get_playback(ask: Callable[..., Awaitable[Any]]) -> Playback:
             is_muted=sound["muted"],
             is_screensaver_on=screen[IS_SCREENSAVER_ON],
         )
+    return playback
 
 
 async def _async_get_playback(ask: Callable[..., Awaitable[Any]]) -> Playback:

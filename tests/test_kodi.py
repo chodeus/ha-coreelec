@@ -337,7 +337,6 @@ async def test_refused_question(kodi: KodiSession) -> None:
         "XBMC.GetInfoBooleans",
         "Player.GetProperties",
         "Textures.GetTextures",
-        "Application.GetProperties",
     ],
 )
 async def test_empty_answer(kodi: KodiSession, box: FakeBox, question: str) -> None:
@@ -346,6 +345,19 @@ async def test_empty_answer(kodi: KodiSession, box: FakeBox, question: str) -> N
 
     with pytest.raises(KodiError, match="Kodi gave an incomplete answer"):
         await async_get_playback(kodi.async_request)
+
+
+async def test_film_without_an_answer_about_the_mute(
+    kodi: KodiSession, box: FakeBox
+) -> None:
+    box.kodi.play("film")
+    complete = await async_get_playback(kodi.async_request)
+    box.kodi.ignores = {"Application.GetProperties"}
+
+    playback = await async_get_playback(kodi.async_request)
+
+    assert (complete.is_muted, playback.is_muted) == (False, None)
+    assert (playback.state, playback.title) == (complete.state, complete.title)
 
 
 async def test_kodi_that_quits_before_it_answers(

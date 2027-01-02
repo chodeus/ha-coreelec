@@ -1,5 +1,6 @@
 """The message on Kodi's screen, as the user sends it."""
 
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -10,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
 from .fake_box import FakeBox
+from .fake_kodi import FakeKodi
 
 NOTIFIER = "notify.ugoos_am9_pro"
 MESSAGE = "The washing is done"
@@ -27,10 +29,23 @@ async def _send(hass: HomeAssistant, **data: Any) -> None:
 
 
 @pytest.mark.parametrize(
-    ("data", "title"),
+    ("data", "title", "message"),
     [
-        ({"message": MESSAGE, "title": "Laundry"}, "Laundry"),
-        ({"message": MESSAGE}, "Home Assistant"),
+        ({"title": "Laundry"}, "Laundry", MESSAGE),
+        ({}, "Home Assistant", MESSAGE),
+        ({"title": " "}, "Home Assistant", MESSAGE),
+        # Kodi draws one line over another.
+        (
+            {"title": "Laundry\nroom", "message": "Done:\n- washing\n\n- dryer\n"},
+            "Laundry room",
+            "Done: - washing - dryer",
+        ),
+        ({"message": "a" * 300}, "Home Assistant", "a" * 300),
+        (
+            {"title": "t" * 301, "message": "a" * 301},
+            "t" * 299 + "…",
+            "a" * 299 + "…",
+        ),
     ],
 )
 async def test_message_is_shown_on_the_screen(
@@ -39,33 +54,30 @@ async def test_message_is_shown_on_the_screen(
     box: FakeBox,
     data: dict[str, str],
     title: str,
+    message: str,
 ) -> None:
     await _set_up(hass, entry)
     assert hass.states.get(NOTIFIER).state == STATE_UNKNOWN
 
-    await _send(hass, **data)
+    await _send(hass, **{"message": MESSAGE, **data})
 
-    shown = {"title": title, "message": MESSAGE}
+    shown = {"title": title, "message": message}
     assert box.kodi.orders == [("GUI.ShowNotification", shown)]
     assert hass.states.get(NOTIFIER).state != STATE_UNKNOWN
 
 
-async def test_message_with_line_breaks_stays_below_its_title(
-    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
-) -> None:
-    await _set_up(hass, entry)
-
-    await _send(hass, message="Done:\n- washing\n\n- dryer\n")
-
-    # The third line would be drawn over the title.
-    shown = {"title": "Home Assistant", "message": "Done: - washing - dryer"}
-    assert box.kodi.orders == [("GUI.ShowNotification", shown)]
+def _let_nobody_in(kodi: FakeKodi) -> None:
+    kodi.is_allowed = False
 
 
+@pytest.mark.parametrize("make_unreachable", [FakeKodi.quit, _let_nobody_in])
 async def test_user_sees_that_a_message_did_not_reach_kodi(
-    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    make_unreachable: Callable[[FakeKodi], None],
 ) -> None:
-    box.kodi.quit()
+    make_unreachable(box.kodi)
     await _set_up(hass, entry)
 
     with pytest.raises(HomeAssistantError) as error:

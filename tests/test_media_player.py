@@ -573,18 +573,45 @@ async def test_player_shows_if_kodi_is_muted(
     await _until(hass, is_volume_muted=True)
 
 
-async def test_mute_that_a_sound_system_takes_is_shown_soon(
+async def test_mute_that_a_sound_system_takes_is_shown_at_once(
     hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
 ) -> None:
+    """Otherwise a second press would ask for the same again."""
     box.kodi.has_sound_system = True
+    await _set_up(hass, entry)
+
+    await _control(hass, "volume_mute", is_volume_muted=True)
+
+    assert _sound(hass) == {"is_volume_muted": True}
+
+
+@pytest.mark.parametrize(
+    ("key", "data"),
+    [
+        ("volume_up", {}),
+        ("volume_down", {}),
+        ("volume_mute", {"is_volume_muted": True}),
+    ],
+)
+async def test_sound_system_that_ends_the_mute(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    key: str,
+    data: dict[str, bool],
+) -> None:
+    """Kodi announces nothing then, and has to be asked."""
+    box.kodi.has_sound_system = True
+    box.kodi.mute(True)
     await _set_up(hass, entry)
     # The second reading of a box that was just added.
     await _wait(hass, 6)
 
-    await _control(hass, "volume_mute", is_volume_muted=True)
+    await _control(hass, key, **data)
+    box.kodi.mute(False)
     await _wait(hass, 6)
 
-    assert _sound(hass) == {"is_volume_muted": True}
+    assert _sound(hass) == {"is_volume_muted": False}
 
 
 async def test_play_pause_follows_what_kodi_does(

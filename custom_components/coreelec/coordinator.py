@@ -1,5 +1,6 @@
 """Reads the box on a timer, and follows what Kodi on it plays."""
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any, Final, override
 
@@ -185,6 +186,12 @@ class Kodi:
     def async_expect_start(self) -> None:
         """Look for Kodi often again, because the box has just started."""
         self._looks = 0
+
+    @callback
+    def async_expect_mute(self, is_muted: bool) -> None:
+        """Show this until the next reading, because Kodi has just taken the order."""
+        if self.playback is not None:
+            self._async_show(replace(self.playback, is_muted=is_muted))
 
     @callback
     def async_leave(self) -> None:

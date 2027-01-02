@@ -141,24 +141,28 @@ class CoreElecPlayer(KodiEntity, MediaPlayerEntity):
     @override
     async def async_volume_up(self) -> None:
         """Turn the volume up by one step."""
-        await self._async_ask("Application.SetVolume", volume="increment")
+        await self._async_change_sound("Application.SetVolume", volume="increment")
 
     @override
     async def async_volume_down(self) -> None:
         """Turn the volume down by one step."""
-        await self._async_ask("Application.SetVolume", volume="decrement")
+        await self._async_change_sound("Application.SetVolume", volume="decrement")
 
     @override
     async def async_mute_volume(self, mute: bool) -> None:
         """Mute the sound, or bring it back."""
-        await self._async_ask("Application.SetMute", mute=mute)
-        # Kodi announces nothing if a sound system on HDMI takes the mute.
-        self.coordinator.async_read_after(SOON)
+        await self._async_change_sound("Application.SetMute", mute=mute)
+        self._kodi.async_expect_mute(mute)
 
     @property
     def _is_still_picture(self) -> bool:
         is_still = self.state is MediaPlayerState.PAUSED
         return is_still and self.media_content_type is MediaType.IMAGE
+
+    async def _async_change_sound(self, method: str, **params: Any) -> None:
+        await self._async_ask(method, **params)
+        # Kodi announces nothing if a sound system on HDMI takes the order.
+        self.coordinator.async_read_after(SOON)
 
     async def _async_ask_player(self, method: str, **params: Any) -> None:
         playback = self._kodi.playback

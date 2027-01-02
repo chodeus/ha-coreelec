@@ -44,7 +44,7 @@ The player shows what Kodi plays: the title with its series, season and episode,
 - **The poster** is the copy that Kodi keeps of it, or comes from the address that the add-on gave Kodi, such as your Plex server. Home Assistant must be able to reach that address. What starts from a plain list of files often has no poster.
 - **Theme music** in the menus of PM4K, and of players made from it, does not count as playing, but stop and pause silence it. From any other add-on it counts as music.
 - **Controls:** play, pause, stop, next, previous, the position, volume up and down, and mute. Whether next and previous change the chapter, the episode or the track depends on what plays. While the menus cover a film, they cannot change the chapter: previous then starts the film again.
-- **Volume and mute** go to the TV or sound system if Kodi controls it over HDMI (CEC), and otherwise to Kodi itself. Kodi can neither change the volume of passthrough sound nor mute it. If a sound system takes the mute, the player shows it a few seconds later, or within a minute when you mute it with the remote of the box. A mute with the remote of the sound system can stay unnoticed.
+- **Volume and mute** go to the TV or sound system if Kodi controls it over HDMI (CEC), and otherwise to Kodi itself. Kodi can neither change the volume of passthrough sound nor mute it. If a sound system takes the mute, the player can be a minute late to show a mute with the remote of the box, and can miss one with the remote of the sound system.
 - **Off** usually means that Kodi does not run, or that **Allow remote control from applications on this system** is off. Kodi has it on by default, in its settings under **Services > Control**.
 
 ## Sensors
@@ -79,7 +79,7 @@ The other sensors appear once the box has given a value for them. A box that has
 
 ## Messages on the screen
 
-The box is also a notify entity. The action **Send a notification message** (`notify.send_message`) with it shows your message in a corner of Kodi's screen for a few seconds, over a film too. It stands on one line, and a long one scrolls. Without a title, the message gets the title Home Assistant. Kodi draws its screensaver over the message, so you can miss one while Screensaver is on.
+The box is also a notify entity. The action **Send a notification message** (`notify.send_message`) with it shows your message in a corner of Kodi's screen for a few seconds, over a film too. It stands on one line of at most 300 characters. Kodi's own skin shows a long one until all of it has scrolled by, another skin may cut it off. Without a title, the message gets the title Home Assistant. Kodi draws its screensaver over the message, so you can miss one while Screensaver is on.
 
 ## Update notices
 
