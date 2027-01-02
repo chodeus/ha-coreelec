@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.1](https://github.com/chodeus/ha-coreelec/compare/v0.1.0...v0.1.1) (2027-01-02)
+
+
+### Features
+
+* show the name of what plays as a sensor ([@chodeus](https://github.com/chodeus)) ([eb6b448](https://github.com/chodeus/ha-coreelec/commit/eb6b4484956c97d08c9edb44cf6c745793c67eda))
+
+
+### Bug Fixes
+
+* keep a text that is typed while Kodi shows a screensaver ([@chodeus](https://github.com/chodeus)) ([eb6b448](https://github.com/chodeus/ha-coreelec/commit/eb6b4484956c97d08c9edb44cf6c745793c67eda))
+* show a mute that Kodi passed on without waiting for the sound system ([#25](https://github.com/chodeus/ha-coreelec/issues/25)) ([@chodeus](https://github.com/chodeus)) ([d99c183](https://github.com/chodeus/ha-coreelec/commit/d99c1830def3df9f2dd0a3c06a7e1de3da5880bc))
+* show an error when nothing on Kodi's screen took a typed text ([@chodeus](https://github.com/chodeus)) ([eb6b448](https://github.com/chodeus/ha-coreelec/commit/eb6b4484956c97d08c9edb44cf6c745793c67eda))
+* take the mute from your sound system, not from what Kodi believes ([#24](https://github.com/chodeus/ha-coreelec/issues/24)) ([@chodeus](https://github.com/chodeus)) ([79e51f7](https://github.com/chodeus/ha-coreelec/commit/79e51f7a128ada8676af88d03436778dede6ee8b))
+* type into the search of PM4K and of players made from it ([#21](https://github.com/chodeus/ha-coreelec/issues/21)) ([@chodeus](https://github.com/chodeus)) ([eb6b448](https://github.com/chodeus/ha-coreelec/commit/eb6b4484956c97d08c9edb44cf6c745793c67eda))
+
 ## 0.1.0 (2027-01-02)
 
 
