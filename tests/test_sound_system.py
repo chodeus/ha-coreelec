@@ -11,10 +11,11 @@ from homeassistant.components.media_player import (
     MediaPlayerState,
 )
 from homeassistant.const import ATTR_ENTITY_ID
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.data_entry_flow import InvalidData
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.setup import async_setup_component
 
 from .fake_box import FakeBox
@@ -219,3 +220,21 @@ async def test_sound_system_that_gets_another_entity_id(
     await hass.async_block_till_done(wait_background_tasks=True)
 
     assert _is_muted(hass) is False
+
+
+@pytest.mark.usefixtures("soundbar")
+async def test_player_stays_when_the_sound_system_gets_another_name(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """Only another entity ID makes Home Assistant load the box again."""
+    await _add_box(hass, entry)
+    await _choose(hass, entry, SOUNDBAR)
+    shown: list[State | None] = []
+    note = callback(lambda event: shown.append(event.data["new_state"]))
+    async_track_state_change_event(hass, PLAYER, note)
+
+    er.async_get(hass).async_update_entity(SOUNDBAR, name="Cinema")
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert hass.states.get(SOUNDBAR).name == "Cinema"
+    assert shown == []
