@@ -38,7 +38,7 @@ WHILE_PLAYING: Final = (
     | MediaPlayerEntityFeature.NEXT_TRACK
     | MediaPlayerEntityFeature.PREVIOUS_TRACK
 )
-# Kept over a restart of Home Assistant: Kodi announces its own mute only once.
+# Kept over a restart of Home Assistant: Kodi cannot be asked if a mute is its own.
 HAS_KODI_MUTED_ITSELF: Final = "has_kodi_muted_itself"
 
 

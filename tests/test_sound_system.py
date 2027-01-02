@@ -27,9 +27,6 @@ from .ha_helpers import MockConfigEntry, async_fire_time_changed
 
 PLAYER = "media_player.ugoos_am9_pro"
 SOUNDBAR = "media_player.soundbar"
-STILL = pytest.mark.parametrize(
-    "is_still_muted", [True, False], ids=["still_muted", "muted_no_more"]
-)
 
 
 class Soundbar(MediaPlayerEntity):
@@ -137,6 +134,15 @@ async def _until_muted(
 async def _wait_some_seconds(hass: HomeAssistant) -> None:
     """Let the time pass after which the integration looks again."""
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=6))
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def _until_kodi_is_read(hass: HomeAssistant, box: FakeBox) -> None:
+    """Wait for the next reading of Kodi, and until the player has taken it."""
+    is_asked = asyncio.Event()
+    box.kodi.after["Player.GetActivePlayers"] = is_asked.set
+    async with asyncio.timeout(2):
+        await is_asked.wait()
     await hass.async_block_till_done(wait_background_tasks=True)
 
 
@@ -320,6 +326,8 @@ async def test_mute_that_kodi_made_itself_can_end_right_after(
     assert _kodi_was_asked_for(box) == [True, False]
     assert soundbar.orders == []
     await _until_muted(hass, False)
+    # Kodi announces that a moment later too.
+    await asyncio.sleep(box.kodi.announces_after)
 
 
 async def test_player_shows_the_mute_that_kodi_made_itself_during_a_reading(
@@ -338,15 +346,83 @@ async def test_player_shows_the_mute_that_kodi_made_itself_during_a_reading(
     assert _is_muted(hass) is True
 
 
-@STILL
-async def test_mute_of_kodi_itself_after_kodi_started_again(
-    hass: HomeAssistant,
-    entry: MockConfigEntry,
-    box: FakeBox,
-    soundbar: Soundbar,
-    is_still_muted: bool,
+async def test_player_shows_the_mute_that_kodi_made_itself_during_the_first_reading(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, soundbar: Soundbar
 ) -> None:
-    """Kodi keeps its own mute, and can end it while nobody hears what it announces."""
+    """Nothing is known of Kodi yet when that reading ends."""
+    await _add_box(hass, entry)
+    await _choose(hass, entry, SOUNDBAR)
+    # With the remote of the box, right after Kodi has answered about its mute.
+    box.kodi.after["Application.GetProperties"] = partial(box.kodi.mute, True)
+
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert _is_muted(hass) is True
+
+
+async def test_mute_that_kodi_announced_can_end_before_kodi_is_read_again(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, soundbar: Soundbar
+) -> None:
+    """The reading that follows what Kodi announces can take long."""
+    await _add_box(hass, entry)
+    await _choose(hass, entry, SOUNDBAR)
+    box.kodi.announces_after = 0.05
+    is_read = asyncio.Event()
+
+    def lose_one_answer() -> None:
+        box.kodi.is_stuck = True
+        box.kodi.after["Application.GetProperties"] = answer_again
+
+    def answer_again() -> None:
+        box.kodi.is_stuck = False
+        is_read.set()
+
+    # The reading after the mute never gets to know what Kodi says about it.
+    box.kodi.after["Player.GetActivePlayers"] = lose_one_answer
+    await _mute(hass, True)
+    async with asyncio.timeout(2):
+        await is_read.wait()
+    assert _is_muted(hass) is True
+
+    await _mute(hass, False)
+
+    assert _kodi_was_asked_for(box) == [True, False]
+    assert soundbar.orders == []
+    assert _is_muted(hass) is False
+    # Kodi announces that a moment later too.
+    await asyncio.sleep(box.kodi.announces_after)
+
+
+async def test_mute_that_kodi_announces_but_does_not_have_is_never_shown(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, soundbar: Soundbar
+) -> None:
+    """After a start that ended a mute, Kodi 21 and 22 do so with a new volume."""
+    await _add_box(hass, entry)
+    await _choose(hass, entry, SOUNDBAR)
+    shown: list[bool | None] = []
+    async_track_state_change_event(
+        hass, PLAYER, callback(lambda _: shown.append(_is_muted(hass)))
+    )
+
+    sound = {"muted": True, "volume": 60}
+    box.kodi.announce("Application.OnVolumeChanged", data=sound)
+    await _until_kodi_is_read(hass, box)
+    assert True not in shown
+
+    # Later Kodi comes to believe in a mute of the sound system, and a film starts.
+    box.kodi.has_sound_system = True
+    box.kodi.mute(True)
+    box.kodi.play("film")
+    await _until_kodi_is_read(hass, box)
+    assert shown
+    assert True not in shown
+
+
+async def test_kodi_that_started_again_has_no_mute_of_its_own(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, soundbar: Soundbar
+) -> None:
+    """What Kodi says of a mute after its start, it believes of the sound system."""
     await _add_box(hass, entry)
     await _choose(hass, entry, SOUNDBAR)
     box.kodi.mute(True)
@@ -355,14 +431,35 @@ async def test_mute_of_kodi_itself_after_kodi_started_again(
     box.kodi.quit()
     # A player that is off says nothing about its sound.
     await _until_muted(hass, None)
-    box.kodi.is_muted = is_still_muted
     box.kodi.start()
+    # Like Kodi 22 can start: sure of a mute of the sound system that there is not.
+    box.kodi.has_sound_system = True
+    box.kodi.is_muted = True
     await _wait_some_seconds(hass)
 
-    assert _is_muted(hass) is is_still_muted
+    assert _is_muted(hass) is False
 
 
-@STILL
+async def test_mute_of_kodi_itself_stays_when_the_connection_was_lost(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, soundbar: Soundbar
+) -> None:
+    """Kodi went on meanwhile, and cannot be asked if a mute is its own."""
+    await _add_box(hass, entry)
+    await _choose(hass, entry, SOUNDBAR)
+    box.kodi.mute(True)
+    await _until_muted(hass, True)
+
+    await box.restart()
+    # A player that is not available says nothing about its sound.
+    await _until_muted(hass, None)
+    await _wait_some_seconds(hass)
+
+    assert _is_muted(hass) is True
+
+
+@pytest.mark.parametrize(
+    "is_still_muted", [True, False], ids=["still_muted", "muted_no_more"]
+)
 async def test_mute_of_kodi_itself_after_the_box_was_loaded_again(
     hass: HomeAssistant,
     entry: MockConfigEntry,
@@ -370,7 +467,7 @@ async def test_mute_of_kodi_itself_after_the_box_was_loaded_again(
     soundbar: Soundbar,
     is_still_muted: bool,
 ) -> None:
-    """Kodi announces its own mute only once, so Home Assistant has to keep it."""
+    """Kodi cannot be asked if a mute is its own, so Home Assistant has to keep it."""
     await _add_box(hass, entry)
     await _choose(hass, entry, SOUNDBAR)
     box.kodi.mute(True)
@@ -396,7 +493,8 @@ async def test_old_entity_id_brings_no_ended_mute_of_kodi_itself_back(
     registry.async_update_entity(PLAYER, new_entity_id="media_player.box")
     await hass.async_block_till_done(wait_background_tasks=True)
     box.kodi.mute(False)
-    await _until_muted(hass, False, "media_player.box")
+    await _until_kodi_is_read(hass, box)
+    assert _is_muted(hass, "media_player.box") is False
 
     registry.async_update_entity("media_player.box", new_entity_id=PLAYER)
     await hass.async_block_till_done(wait_background_tasks=True)

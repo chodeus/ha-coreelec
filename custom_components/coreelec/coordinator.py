@@ -207,10 +207,9 @@ class Kodi:
 
     @callback
     def async_recall_own_mute(self) -> None:
-        """Take a mute of Kodi itself that was stored, unless Kodi says it has none."""
-        if self.playback is None or self.playback.is_muted is not False:
-            self._has_muted_itself = True
-            self._async_show(self.playback)
+        """Take a mute of Kodi itself that was stored; it shows while Kodi is muted."""
+        self._has_muted_itself = True
+        self._async_show(self.playback)
 
     @callback
     def async_leave(self) -> None:
@@ -247,13 +246,17 @@ class Kodi:
                 self.async_read_add_ons()
             asked_at = monotonic()
             playback = await async_get_playback(self._session.async_request)
-            if self.playback is not None and asked_at < self._mute_is_known_at:
-                return replace(playback, is_muted=self.playback.is_muted)
+            if asked_at < self._mute_is_known_at:
+                # This answer does not count for the mute: what was known stays.
+                known = self.playback.is_muted if self.playback else None
+                return replace(playback, is_muted=known)
             if playback.is_muted is False:
                 # Then its own mute is over too, also if Kodi did not announce that.
                 self._has_muted_itself = False
             return playback
         except KodiOffError:
+            # Kodi starts without the mute that it made itself.
+            self._has_muted_itself = False
             return Playback(state=MediaPlayerState.OFF)
         except KodiError as err:
             # It can end or quit while it is read. Then the next read follows at once.
@@ -268,7 +271,9 @@ class Kodi:
     def _async_show(self, playback: Playback | None) -> None:
         old = self.playback
         if playback is not None:
-            playback = replace(playback, has_muted_itself=self._has_muted_itself)
+            # With a new volume Kodi can announce a mute that it no longer has.
+            is_own = self._has_muted_itself and playback.is_muted is True
+            playback = replace(playback, has_muted_itself=is_own)
         if playback == old or (playback and old and playback.only_went_on_since(old)):
             return
         self.playback = playback
@@ -300,6 +305,7 @@ class Kodi:
                     self._has_muted_itself = True
                 case _:
                     self._has_muted_itself = False
+            self._async_show(self.playback)
         if method.startswith(NEWS):
             self.async_read()
 

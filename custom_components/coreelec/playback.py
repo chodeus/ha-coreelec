@@ -99,7 +99,7 @@ class Playback:
     # Not about what plays, but read with it: Kodi knows these at any time.
     is_muted: bool | None = None
     is_screensaver_on: bool | None = None
-    # Not read but announced: Kodi muted itself, no TV or sound system took it.
+    # Kodi announced this mute and still has it: no TV or sound system took it.
     has_muted_itself: bool = False
 
     @property
