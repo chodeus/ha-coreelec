@@ -110,7 +110,7 @@ class Reading:
     last_crash: datetime | None
     running_services: int | None
     failed_services: int | None
-    failed_service_names: tuple[str, ...]
+    failed_service_names: tuple[str, ...] | None
 
 
 def parse(output: str, previous: Reading | None = None) -> Reading:
@@ -156,6 +156,7 @@ def parse(output: str, previous: Reading | None = None) -> Reading:
     crashes = [int(seconds) for seconds in files["crash"]]
     units = [line.split() for line in files["service"]]
     services = [unit[3] for unit in units]
+    failed = tuple(unit[0] for unit in units if unit[3] == "failed")
 
     return Reading(
         macs=tuple(map(format_mac, _first_lines(files, "/address"))),
@@ -193,8 +194,8 @@ def parse(output: str, previous: Reading | None = None) -> Reading:
         last_crash=dt_util.utc_from_timestamp(max(crashes)) if crashes else None,
         # No services at all means systemctl failed: sshd itself is one.
         running_services=services.count("running") if services else None,
-        failed_services=services.count("failed") if services else None,
-        failed_service_names=tuple(unit[0] for unit in units if unit[3] == "failed"),
+        failed_services=len(failed) if services else None,
+        failed_service_names=failed if services else None,
     )
 
 
@@ -241,7 +242,7 @@ def _storage_wear(estimates: list[str]) -> int | None:
     """Return how much of its life the built-in storage has used, in percent."""
     steps = [int(step, 16) for line in estimates for step in line.split()]
     known = [step for step in steps if step in WEAR_STEPS]
-    return min(max(known), 10) * 10 if known else None
+    return max(known) * 10 if known else None
 
 
 def _cable_speed(speeds: list[str]) -> int | None:

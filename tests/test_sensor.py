@@ -244,7 +244,7 @@ async def test_failed_services_are_named(
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
     failed = hass.states.get(f"{PREFIX}failed_services")
-    assert (failed.state, failed.attributes["services"]) == ("0", [])
+    assert (failed.state, failed.attributes["services"]) == ("0", ())
 
     box.output = (
         OUTPUT
@@ -255,8 +255,14 @@ async def test_failed_services_are_named(
 
     failed = hass.states.get(f"{PREFIX}failed_services")
     assert failed.state == "2"
-    assert failed.attributes["services"] == ["smbd.service", "kodi.service"]
+    assert failed.attributes["services"] == ("smbd.service", "kodi.service")
     assert "services" not in hass.states.get(f"{PREFIX}memory_usage").attributes
+
+    box.output = without(OUTPUT, "service:")
+    await _wait(hass)
+
+    failed = hass.states.get(f"{PREFIX}failed_services")
+    assert (failed.state, failed.attributes["services"]) == (STATE_UNKNOWN, None)
 
 
 @pytest.mark.parametrize(

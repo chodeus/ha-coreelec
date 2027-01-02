@@ -66,7 +66,7 @@ The player shows what Kodi plays: the title with its series, season and episode,
 | Picture output | The resolution and refresh rate sent to the TV, such as `2160p60hz` |
 | HDR type | What is sent to the TV: SDR, HDR10, HDR10+, HLG or Dolby Vision |
 | Color format, Color depth | The colors sent to the TV, such as YCbCr 4:4:4 with 8 bit |
-| Internal storage wear | How much of its life the built-in storage (eMMC) has used, in steps of 10: 10 means up to 10 % |
+| Internal storage wear | How much of its life the built-in storage (eMMC) has used, in steps of 10: 10 means up to 10 %, and 110 more than its whole rated life |
 | Running services, Failed services | Number of system services. Failed services also has their names, as an attribute |
 | Last Kodi crash | When Kodi last crashed, if it ever did |
 | Uptime | When the box was started |

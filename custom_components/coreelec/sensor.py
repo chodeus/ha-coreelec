@@ -193,7 +193,7 @@ SENSORS = (
         translation_key="failed_services",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda reading: reading.failed_services,
-        more_fn=lambda reading: {"services": list(reading.failed_service_names)},
+        more_fn=lambda reading: {"services": reading.failed_service_names},
     ),
     CoreElecSensorDescription(
         key="last_crash",

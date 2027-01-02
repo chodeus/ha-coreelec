@@ -242,7 +242,7 @@ def test_colors_need_a_tv_on_hdmi(mode: str) -> None:
         ("0x02 0x03", 30),
         ("0x0a 0x01", 100),
         # Past the life that its maker gave it.
-        ("0x0b 0x0b", 100),
+        ("0x0b 0x0a", 110),
         ("0x00 0x04", 40),
         ("0x00 0x00", None),
         # Not a step that the standard knows.
@@ -292,7 +292,7 @@ def test_missing_source_blanks_only_its_own_value() -> None:
     assert reading.color_format is None
     assert reading.color_depth is None
     assert reading.storage_wear is None
-    assert reading.failed_service_names == ()
+    assert reading.failed_service_names is None
     assert reading.cable_speed is None
     assert reading.last_crash is None
     assert reading.memory_usage == 32.1
