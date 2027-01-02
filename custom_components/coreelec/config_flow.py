@@ -48,6 +48,7 @@ from .const import (
     CONF_HOST_KEY,
     CONF_PROJECT,
     CONF_REMOTE,
+    CONF_SOUND_SYSTEM,
     DEFAULT_PASSWORD,
     DEFAULT_PORT,
     DEFAULT_USERNAME,
@@ -57,6 +58,7 @@ from .const import (
 from .coordinator import CoreElecConfigEntry
 from .probe import COMMAND, NotCoreElecError, Reading, parse
 from .releases import Release, async_get_releases, github_project, releases_with
+from .sound_system import async_get_selector
 
 PASSWORD_SCHEMA: Final = probatio.Schema(
     {
@@ -80,9 +82,6 @@ PAGE_SCHEMA: Final = probatio.Schema(
             TextSelectorConfig(type=TextSelectorType.URL)
         ),
     }
-)
-OPTIONS_SCHEMA: Final = probatio.Schema(
-    {probatio.Required(CONF_REMOTE, default=False): BooleanSelector()}
 )
 
 
@@ -133,7 +132,7 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
     @callback
     @override
     def async_get_options_flow(config_entry: ConfigEntry) -> CoreElecOptionsFlow:
-        """Let the user choose what a box gets besides its entities."""
+        """Let the user change the settings of a box."""
         return CoreElecOptionsFlow()
 
     @override
@@ -312,7 +311,7 @@ class CoreElecConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class CoreElecOptionsFlow(OptionsFlowWithReload):
-    """Turns the page with the remote on and off."""
+    """Takes the settings of a box: the page with the remote, the sound system."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -320,9 +319,13 @@ class CoreElecOptionsFlow(OptionsFlowWithReload):
         """Ask for the choices; a change reloads the entry of the box."""
         if user_input is not None:
             return self.async_create_entry(data=user_input)
-        schema = self.add_suggested_values_to_schema(
-            OPTIONS_SCHEMA, self.config_entry.options
+        choices = probatio.Schema(
+            {
+                probatio.Required(CONF_REMOTE, default=False): BooleanSelector(),
+                probatio.Optional(CONF_SOUND_SYSTEM): async_get_selector(self.hass),
+            }
         )
+        schema = self.add_suggested_values_to_schema(choices, self.config_entry.options)
         return self.async_show_form(step_id="init", data_schema=schema)
 
 

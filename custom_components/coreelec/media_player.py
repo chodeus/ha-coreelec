@@ -18,6 +18,7 @@ from .const import SOON
 from .coordinator import CoreElecConfigEntry, CoreElecCoordinator
 from .entity import KodiEntity, action_errors
 from .picture import async_fetch_picture
+from .sound_system import SoundSystem
 
 # Kodi takes requests one by one anyway.
 PARALLEL_UPDATES = 0
@@ -42,7 +43,8 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Create the player of the box."""
-    async_add_entities([CoreElecPlayer(entry.runtime_data)])
+    sound_system = SoundSystem(hass, entry)
+    async_add_entities([CoreElecPlayer(entry.runtime_data, sound_system)])
 
 
 class CoreElecPlayer(KodiEntity, MediaPlayerEntity):
@@ -51,16 +53,28 @@ class CoreElecPlayer(KodiEntity, MediaPlayerEntity):
     _attr_name = None
     _attr_supported_features = ALWAYS
 
-    def __init__(self, coordinator: CoreElecCoordinator) -> None:
+    def __init__(
+        self, coordinator: CoreElecCoordinator, sound_system: SoundSystem
+    ) -> None:
         """Belong to this box."""
         super().__init__(coordinator, MediaPlayerEntityDescription(key="player"))
         self._kodi = coordinator.kodi
+        self._sound_system = sound_system
 
     @override
     async def async_added_to_hass(self) -> None:
         """Start with what is known about Kodi now."""
         await super().async_added_to_hass()
         self._async_take_over()
+        follow = self._sound_system.async_on_change(self.async_write_ha_state)
+        self.async_on_remove(follow)
+
+    @property
+    @override
+    def is_volume_muted(self) -> bool | None:
+        """Tell what the sound system says; only without that, what Kodi believes."""
+        muted = self._sound_system.is_muted
+        return self._attr_is_volume_muted if muted is None else muted
 
     @callback
     @override
@@ -151,6 +165,9 @@ class CoreElecPlayer(KodiEntity, MediaPlayerEntity):
     @override
     async def async_mute_volume(self, mute: bool) -> None:
         """Mute the sound, or bring it back."""
+        if self._sound_system.is_muted is not None:
+            await self._sound_system.async_mute(mute, self._context)
+            return
         await self._async_change_sound("Application.SetMute", mute=mute)
         self._kodi.async_expect_mute(mute)
 
