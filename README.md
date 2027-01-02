@@ -44,14 +44,16 @@ The player shows what Kodi plays: the title with its series, season and episode,
 - **The poster** is the copy that Kodi keeps of it, or comes from the address that the add-on gave Kodi, such as your Plex server. Home Assistant must be able to reach that address. What starts from a plain list of files often has no poster.
 - **Theme music** in the menus of PM4K, and of players made from it, does not count as playing, but stop and pause silence it. From any other add-on it counts as music.
 - **Controls:** play, pause, stop, next, previous, the position, volume up and down, and mute. Whether next and previous change the chapter, the episode or the track depends on what plays. While the menus cover a film, they cannot change the chapter: previous then starts the film again.
-- **Volume and mute** go to the TV or sound system if Kodi controls it over HDMI (CEC), and otherwise to Kodi itself. Kodi can neither change the volume of passthrough sound nor mute it. If a sound system takes the mute, the player can be a minute late to show a mute with the remote of the box, and can miss one with the remote of the sound system.
+- **Volume and mute** go to the TV or sound system if Kodi controls it over HDMI (CEC), and otherwise to Kodi itself. Kodi can neither change the volume of passthrough sound nor mute it.
+- **If the TV or sound system takes the mute,** the player shows what Kodi believes, and that can be the opposite: Kodi can miss a mute with their own remote, and a sound system can tell Kodi 22 at its start that it is muted when it is not. To correct it, press mute once on the remote of the TV or sound system. A mute with the remote of the box can show a minute late.
 - **Off** usually means that Kodi does not run, or that **Allow remote control from applications on this system** is off. Kodi has it on by default, in its settings under **Services > Control**.
 
 ## Sensors
 
 | Sensor | What it shows |
 | --- | --- |
-| Video format | What Kodi plays, such as `4K HEVC Dolby Vision profile 7 FEL` |
+| Now playing | What Kodi plays, such as `Example Series S1E2: The Door`. It is unknown for pictures |
+| Video format | Its picture, such as `4K HEVC Dolby Vision profile 7 FEL` |
 | Audio format | Its sound, such as `Dolby TrueHD Atmos 7.1, passthrough` |
 | Screensaver | On while Kodi shows its screensaver |
 | CPU usage | Average since the last reading |
@@ -65,7 +67,7 @@ The player shows what Kodi plays: the title with its series, season and episode,
 | Temperature | The hottest sensor of the chip |
 | Picture output | The resolution and refresh rate sent to the TV, such as `2160p60hz` |
 | HDR type | What is sent to the TV: SDR, HDR10, HDR10+, HLG or Dolby Vision |
-| Color format, Color depth | The colors sent to the TV, such as YCbCr 4:2:2 with 10 bit |
+| Color format, Color depth | The colors sent to the TV, such as YCbCr 4:2:2 with 10 bit. While HDR type is Dolby Vision, RGB with 8 bit is normal: the 12-bit picture of Dolby Vision travels inside it |
 | Internal storage life used | Built-in storage (eMMC) wears out a little with every write. This is the chip's own estimate, in steps of 10: 10 means up to 10 %, and 110 more than its whole rated life |
 | Running services, Failed services | Number of system services. Failed services also has their names, as an attribute |
 | Last Kodi crash | When Kodi last crashed, if it ever did |
@@ -73,7 +75,7 @@ The player shows what Kodi plays: the title with its series, season and episode,
 | System version | The installed CoreELEC version |
 | Add-on updates | How many add-ons wait for an update in Kodi, see [Update notices](#update-notices) |
 
-Video format and Audio format change together with the player, and Screensaver follows Kodi at once too. It stays off if no screensaver is chosen in Kodi's settings. Only Kodi 22 tells the Dolby Vision profile, Atmos and DTS:X. HDR type can differ from the video format, for example when the TV does not support Dolby Vision.
+Now playing, Video format and Audio format change together with the player, and Screensaver follows Kodi at once too. It stays off if no screensaver is chosen in Kodi's settings. Home Assistant lists the names from Now playing under **Activity**: disable the sensor if you do not want that. Only Kodi 22 tells the Dolby Vision profile, Atmos and DTS:X. HDR type can differ from the video format, for example when the TV does not support Dolby Vision.
 
 Home Assistant reads the other sensors once a minute. CPU usage and network speed need two readings, so after the first one, and after a restart of the box, the next one follows within seconds.
 
@@ -141,10 +143,11 @@ There is no button that switches the box off, because the integration could not 
 
 ## Keyboard
 
-The field **Keyboard** types a text into Kodi, such as the name of a film. First open the search on the box, so that Kodi's keyboard is on the screen or a text box is selected. Then type the text into the field in Home Assistant and press Enter.
+The field **Keyboard** types a text into Kodi, such as the name of a film. First open the search on the box. Then type the text into the field in Home Assistant and press Enter.
 
-- **Look at the screen**, because Kodi does not tell Home Assistant when nothing took the text.
-- **Letters that an add-on draws itself** do not take it. PM4K, and players made from it, can use Kodi's keyboard instead: turn on **Use Kodi keyboard for searching** in their settings, under **Main**.
+- **It works** with Kodi's own keyboard, with a text box that is selected, and with the search of PM4K and of players made from it.
+- **Letters that another add-on draws itself** may take no text. Home Assistant then shows an error. Only in Kodi's settings it cannot tell: look at the screen there.
+- **In PM4K, and players made from it,** press Right afterwards for the results. Back does nothing while the text box is selected: press Down first.
 - **Do not type passwords.** Home Assistant keeps every action in its own database, with the text, for 10 days unless you changed that.
 
 ## Remote dashboard
@@ -159,13 +162,13 @@ entity: media_player.coreelec
 ```
 
 - **Grey keys** mean that Home Assistant has no connection to Kodi. Usually Kodi or the box is off; [Player](#player) names another reason. The page then also has the button **Restart Kodi**.
-- **The mute key** is colored while the sound is muted. [Player](#player) tells what it can mute.
+- **The mute key** is colored while Kodi believes that the sound is muted. [Player](#player) tells what it can mute, and what to do when Kodi is wrong.
 - **To leave a key out**, disable its entity. On the page this also works for the keyboard, the formats, **Restart Kodi**, and the player with the volume keys.
 - If a dashboard says that `coreelec-remote` does not exist, reload the page.
 
 ## Good to know
 
-- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with two fixed commands, asks Kodi what it plays, whether it is muted or shows its screensaver, which add-ons it has, what it does with their updates and, when you hold an arrow key, which of its windows is open, and fetches Kodi's copy of the poster; none of this changes anything. Only the controls of the player, the buttons, the keyboard and your messages do, when you use them.
+- The integration logs in as `root`, the user CoreELEC has for SSH. It reads the box with two fixed commands, asks Kodi what it plays, whether it is muted or shows its screensaver, which add-ons it has, what it does with their updates and, when you hold an arrow key or type a text, what is open and selected on its screen and what a text box there contains, and fetches Kodi's copy of the poster; none of this changes anything. Only the controls of the player, the buttons, the keyboard and your messages do, when you use them.
 - For the update notices, Home Assistant asks GitHub about the projects that your system and your add-ons from a zip file name, and searches there for the IDs of these add-ons. Nothing else about the box is sent.
 - It works inside your home network. Home Assistant connects straight to the box, so nothing has to be reachable from the internet: do not forward the SSH port of the box on your router.
 - The connection is encrypted, and the saved password is only sent to a device with the SSH host key of the box.

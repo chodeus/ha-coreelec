@@ -162,6 +162,10 @@
       "memory_usage": { "name": "Memory usage" },
       "network_in": { "name": "Network in" },
       "network_out": { "name": "Network out" },
+      "now_playing": {
+        "name": "Now playing",
+        "state": { "not_playing": "Not playing" }
+      },
       "picture_mode": { "name": "Picture output" },
       "running_services": { "name": "Running services" },
       "storage_usage": { "name": "Storage usage" },
@@ -201,6 +205,9 @@
     }
   },
   "exceptions": {
+    "no_text_box": {
+      "message": "Nothing on Kodi's screen took the text. Open a search or select a text box there first."
+    },
     "not_a_key": {
       "message": "Only the keys of the remote can be held"
     },

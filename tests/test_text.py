@@ -22,8 +22,22 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.setup import async_setup_component
 
 from .fake_box import FakeBox
+from .fake_screen import (
+    MOMENT,
+    Cover,
+    JumpingTextBox,
+    Keyboard,
+    PlayerSearch,
+    Screen,
+    TextBox,
+)
 
 KEYBOARD = "text.ugoos_am9_pro_keyboard"
+
+
+async def _set_up(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
 
 
 async def _type(hass: HomeAssistant, text: str) -> None:
@@ -59,28 +73,123 @@ async def _shown(browser: MockHAClientWebSocket, order: dict[str, Any]) -> list[
     return shown
 
 
-async def test_text_goes_to_kodi(
-    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+@pytest.mark.parametrize(
+    ("window", "is_covered", "text"),
+    [
+        ("virtualkeyboard", False, 'Amélie 2 "Où"'),
+        ("virtualkeyboard", True, "Dune"),
+        ("numericinput", False, "1234"),
+    ],
+)
+async def test_text_goes_to_the_keyboard_of_kodi(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    window: str,
+    is_covered: bool,
+    text: str,
 ) -> None:
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done(wait_background_tasks=True)
+    screen = Keyboard(window)
+    box.kodi.screen = Cover(screen) if is_covered else screen
+    await _set_up(hass, entry)
     assert hass.states.get(KEYBOARD).state == ""
     states = _watch(hass)
 
-    await _type(hass, 'Amélie 2 "Où"')
-    await hass.async_block_till_done()
+    await _type(hass, text)
+    await asyncio.sleep(2 * MOMENT)
 
-    text = {"text": 'Amélie 2 "Où"', "done": True}
-    assert box.kodi.orders == [("Input.SendText", text)]
+    assert (screen.text, screen.windows) == (text, frozenset())
     assert states == ["…", ""]
+
+
+@pytest.mark.parametrize(
+    "screen",
+    [TextBox("12"), TextBox("-179"), JumpingTextBox("12")],
+    ids=["window", "setting", "search"],
+)
+async def test_text_goes_into_a_text_box(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, screen: TextBox
+) -> None:
+    box.kodi.screen = screen
+    await _set_up(hass, entry)
+
+    await _type(hass, "Evening films")
+    await asyncio.sleep(2 * MOMENT)
+
+    assert screen.text == "Evening films"
+
+
+@pytest.mark.parametrize("screensaver", ["none", "of Kodi", "of an add-on"])
+async def test_player_searches_for_the_text(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, screensaver: str
+) -> None:
+    box.kodi.screen = screen = PlayerSearch()
+    await _set_up(hass, entry)
+
+    for text in ("Dune", "Alien"):
+        if screensaver != "none":
+            box.kodi.rest(True)
+        if screensaver == "of an add-on":
+            box.kodi.screen = Cover(screen)
+        await _type(hass, text)
+        assert screen.query == text
+    # It shows in the text box, so only the first text needs it to get there.
+    letter = ("Input.ButtonEvent", {"button": "a", "keymap": "KB"})
+    assert box.kodi.orders.count(letter) == 1
+
+
+async def test_two_texts_at_once(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.screen = screen = PlayerSearch()
+    await _set_up(hass, entry)
+
+    await asyncio.gather(_type(hass, "Dune"), _type(hass, "Alien"))
+
+    assert screen.query == "Alien"
+
+
+@pytest.mark.parametrize(
+    "screen", [Screen(), Cover(Keyboard("numericinput"))], ids=["home", "covered"]
+)
+async def test_nothing_takes_the_text(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, screen: Screen
+) -> None:
+    box.kodi.screen = screen
+    await _set_up(hass, entry)
+
+    with pytest.raises(HomeAssistantError) as error:
+        await _type(hass, "Dune")
+
+    assert str(error.value) == (
+        "Nothing on Kodi's screen took the text. "
+        "Open a search or select a text box there first"
+    )
+    assert hass.states.get(KEYBOARD).state == ""
+
+
+@pytest.mark.parametrize("question", ["XBMC.GetInfoBooleans", "XBMC.GetInfoLabels"])
+async def test_kodi_that_quits_while_it_is_asked(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, question: str
+) -> None:
+    box.kodi.screen = PlayerSearch()
+    await _set_up(hass, entry)
+    box.kodi.ignores.add(question)
+
+    with pytest.raises(HomeAssistantError) as error:
+        await _type(hass, "Dune")
+
+    assert str(error.value).startswith(
+        "The box did not confirm this: Kodi gave an incomplete answer"
+    )
+    assert hass.states.get(KEYBOARD).state == ""
 
 
 async def test_text_that_cannot_reach_kodi(
     hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
 ) -> None:
     box.kodi.quit()
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await _set_up(hass, entry)
 
     with pytest.raises(HomeAssistantError) as error:
         await _type(hass, "Dune")
@@ -94,8 +203,7 @@ async def test_text_that_cannot_reach_kodi(
 async def test_script_that_is_stopped_while_it_types(
     hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
 ) -> None:
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await _set_up(hass, entry)
     types = {
         "action": "text.set_value",
         "target": {"entity_id": KEYBOARD},
@@ -127,8 +235,7 @@ async def test_field_empties_in_the_browser_without_kodi(
     hass_ws_client: WebSocketGenerator,
 ) -> None:
     box.kodi.quit()
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await _set_up(hass, entry)
     browser = await hass_ws_client(hass)
     features = {"coalesce_messages": 1}
     await _shown(browser, {"type": "supported_features", "features": features})

@@ -706,6 +706,8 @@ async def test_refused_password_is_not_tried_again(
     box: FakeBox,
     freezer: FrozenDateTimeFactory,
 ) -> None:
+    # Without the reading of each minute, which can begin at the same moment.
+    hass.config_entries.async_update_entry(entry, pref_disable_polling=True)
     await _load(hass, entry)
     box.password = "Qm4-other"
     await box.restart()

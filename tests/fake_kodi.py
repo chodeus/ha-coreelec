@@ -1,5 +1,6 @@
 """A Kodi that answers like the real one, at its port inside the fake box."""
 
+import asyncio
 from collections.abc import Callable
 from copy import deepcopy
 from functools import partial
@@ -12,6 +13,8 @@ from urllib.parse import unquote
 import asyncssh
 from asyncssh.constants import OPEN_ADMINISTRATIVELY_PROHIBITED, OPEN_CONNECT_FAILED
 
+from .fake_screen import CLOSING, Cover, Screen
+
 # What a real Kodi 21.2 answered to these questions while it played each thing.
 RECORDED = json.loads((Path(__file__).parent / "fixtures" / "kodi.json").read_text())
 
@@ -21,6 +24,7 @@ ORDERS = {
     "Application.SetVolume",
     "GUI.ShowNotification",
     "Input.ButtonEvent",
+    "Input.ExecuteAction",
     "Input.Home",
     "Input.SendText",
     "Player.GoTo",
@@ -28,6 +32,8 @@ ORDERS = {
     "Player.Seek",
     "Player.Stop",
 }
+# If there is a screensaver, these only end it.
+KEYS = {"Input.ButtonEvent", "Input.ExecuteAction", "Input.Home"}
 
 
 class _Client(asyncssh.SSHTCPSession[bytes]):
@@ -88,6 +94,7 @@ class FakeKodi:
         # What Kodi does with updates: 0 installs them, 1 tells, 2 never looks.
         self.update_mode = 0
         self.window = {"id": 10000, "label": "Home"}
+        self.screen = Screen()
         self.orders: list[tuple[str, dict[str, Any]]] = []
         self.asked: list[str] = []
         self.clients: list[_Client] = []
@@ -139,6 +146,12 @@ class FakeKodi:
             self.announce("GUI.OnScreensaverActivated")
         else:
             self.announce("GUI.OnScreensaverDeactivated", data={"shuttingdown": False})
+            if isinstance(self.screen, Cover):
+                asyncio.get_running_loop().call_later(CLOSING, self._uncover)
+
+    def _uncover(self) -> None:
+        assert isinstance(self.screen, Cover)
+        self.screen = self.screen.hidden
 
     def announce(self, *methods: str, data: Any = None) -> None:
         """Tell everyone that is connected what happened."""
@@ -200,6 +213,12 @@ class FakeKodi:
                 return {"muted": self.is_muted}
             case "XBMC.GetInfoBooleans", {"booleans": ["System.ScreenSaverActive"]}:
                 return {"System.ScreenSaverActive": self.has_screensaver}
+            case "XBMC.GetInfoLabels", {"labels": [str(name)]}:
+                return {name: self.screen.label(name)}
+            case "XBMC.GetInfoBooleans", {"booleans": list(names)} if (
+                "Window." in names[0]
+            ):
+                return {name: name in self.screen.windows for name in names}
         return None
 
     def _obey(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -207,6 +226,10 @@ class FakeKodi:
         if method == "GUI.ShowNotification" and not _is_notification(params):
             return {"error": {"code": -32602, "message": "Invalid params."}}
         self.orders.append((method, params))
+        if self.has_screensaver and method in KEYS:
+            self.rest(False)
+        else:
+            self.screen.obey(method, params)
         if method != "Application.SetMute":
             return {"result": "OK"}
         if self.has_sound_system:
