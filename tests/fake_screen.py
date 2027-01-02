@@ -1,8 +1,4 @@
-"""What is open on the screen of the fake Kodi, and what a text does there.
-
-All of this was seen on a real Kodi 21.2 with PM4K, and on a 22.0 with a player made
-from it.
-"""
+"""What a text does on the screen of a real Kodi 21.2 and 22.0, for the fake one."""
 
 import asyncio
 from functools import partial
