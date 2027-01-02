@@ -65,7 +65,9 @@ The player shows what Kodi plays: the title with its series, season and episode,
 | Temperature | The hottest sensor of the chip |
 | Picture output | The resolution and refresh rate sent to the TV, such as `2160p60hz` |
 | HDR type | What is sent to the TV: SDR, HDR10, HDR10+, HLG or Dolby Vision |
-| Running services, Failed services | Number of system services |
+| Color format, Color depth | The colors sent to the TV, such as YCbCr 4:2:2 with 10 bit |
+| Internal storage life used | Built-in storage (eMMC) wears out a little with every write. This is the chip's own estimate, in steps of 10: 10 means up to 10 %, and 110 more than its whole rated life |
+| Running services, Failed services | Number of system services. Failed services also has their names, as an attribute |
 | Last Kodi crash | When Kodi last crashed, if it ever did |
 | Uptime | When the box was started |
 | System version | The installed CoreELEC version |
@@ -75,7 +77,7 @@ Video format and Audio format change together with the player, and Screensaver f
 
 Home Assistant reads the other sensors once a minute. CPU usage and network speed need two readings, so after the first one, and after a restart of the box, the next one follows within seconds.
 
-The other sensors appear once the box has given a value for them. A box that has never had swap or a network cable gets no sensor for it.
+The other sensors appear once the box has given a value for them. A box that has never had swap or a network cable gets no sensor for it. Swap usage, Load (5 min), Load (15 min), Network cable speed and Running services start disabled, as few people need them: enable one in its settings. Color depth is only known on boxes with a newer chip, such as the S905X5: the HDMI driver of older chips counts it in another way.
 
 ## Messages on the screen
 

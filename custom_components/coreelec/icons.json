@@ -18,6 +18,8 @@
       "add_on_updates": { "default": "mdi:puzzle" },
       "audio_format": { "default": "mdi:surround-sound" },
       "cable_speed": { "default": "mdi:ethernet" },
+      "color_depth": { "default": "mdi:gradient-horizontal" },
+      "color_format": { "default": "mdi:palette" },
       "cpu_usage": { "default": "mdi:cpu-64-bit" },
       "failed_services": { "default": "mdi:alert-circle" },
       "gpu_usage": { "default": "mdi:expansion-card" },
@@ -32,6 +34,7 @@
       "picture_mode": { "default": "mdi:television" },
       "running_services": { "default": "mdi:cog" },
       "storage_usage": { "default": "mdi:harddisk" },
+      "storage_wear": { "default": "mdi:sd" },
       "swap_usage": { "default": "mdi:swap-horizontal" },
       "version": { "default": "mdi:television-box" },
       "video_format": { "default": "mdi:filmstrip" }

@@ -60,6 +60,8 @@
 /sys/class/mpgpu/utilization:11
 /sys/class/display/mode:2160p60hz
 /sys/class/amhdmitx/amhdmitx0/hdmi_hdr_status:SDR
+/sys/class/amhdmitx/amhdmitx0/cs:1
+/sys/class/amhdmitx/amhdmitx0/cd:5
 /sys/class/net/eth0/address:02:00:00:00:00:01
 /sys/class/net/wlan0/address:02:00:00:00:00:02
 /sys/class/net/eth0/speed:1000
@@ -67,6 +69,7 @@
 /sys/class/net/eth0/statistics/tx_bytes:70600549
 /sys/class/net/wlan0/statistics/rx_bytes:0
 /sys/class/net/wlan0/statistics/tx_bytes:0
+/sys/block/mmcblk0/device/life_time:0x01 0x01
 /proc/stat:cpu  3381520 800357 1729894 123593262 3403 766813 160907 0 0 0
 storage:Filesystem           1024-blocks    Used Available Capacity Mounted on
 storage:/dev/CE_STORAGE       55413984    301284  52265420   1% /storage

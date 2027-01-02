@@ -25,6 +25,16 @@ HDR_TYPES: Final = {
     "DolbyVision-Std": "dolby_vision",
     "DolbyVision-Lowlatency": "dolby_vision_low_latency",
 }
+COLOR_FORMATS: Final = {
+    "0": "rgb",
+    "1": "ycbcr_422",
+    "2": "ycbcr_444",
+    "3": "ycbcr_420",
+}
+# Bits per color. The driver of older chips counts from 0 and differently: not taken.
+COLOR_DEPTHS: Final = {"4": 8, "5": 10, "6": 12, "7": 16}
+# An eMMC counts its used life in steps of 10 %: 1 is up to 10 %, 11 is past the end.
+WEAR_STEPS: Final = range(1, 12)
 
 # Read-only and fixed: nothing a user types may ever be put into this text.
 # Every line it prints starts with the name of its source and a colon.
@@ -33,9 +43,11 @@ grep -Hs "" /etc/os-release /proc/device-tree/model /proc/device-tree/coreelec-d
 /proc/sys/kernel/random/boot_id /proc/uptime /proc/loadavg /proc/meminfo \
 /sys/class/thermal/thermal_zone*/temp /sys/class/mpgpu/utilization \
 /sys/class/display/mode /sys/class/amhdmitx/amhdmitx0/hdmi_hdr_status \
+/sys/class/amhdmitx/amhdmitx0/cs /sys/class/amhdmitx/amhdmitx0/cd \
 /sys/class/net/eth*/address /sys/class/net/wlan*/address \
 /sys/class/net/eth*/speed \
-/sys/class/net/eth*/statistics/[rt]x_bytes /sys/class/net/wlan*/statistics/[rt]x_bytes
+/sys/class/net/eth*/statistics/[rt]x_bytes /sys/class/net/wlan*/statistics/[rt]x_bytes \
+/sys/block/mmcblk[0-9]/device/life_time
 grep -Hs "^cpu " /proc/stat
 df -Pk /storage | sed "s/^/storage:/"
 stat -c %Y /storage/.kodi/temp/kodi_crashlog_*.log 2>/dev/null | sed "s/^/crash:/"
@@ -92,9 +104,13 @@ class Reading:
     temperature: float | None
     picture_mode: str | None
     hdr_type: str | None
+    color_format: str | None
+    color_depth: int | None
+    storage_wear: int | None
     last_crash: datetime | None
     running_services: int | None
     failed_services: int | None
+    failed_service_names: tuple[str, ...] | None
 
 
 def parse(output: str, previous: Reading | None = None) -> Reading:
@@ -134,9 +150,13 @@ def parse(output: str, previous: Reading | None = None) -> Reading:
     load_1m, load_5m, load_15m = map(float, files["/proc/loadavg"][0].split()[:3])
     temperatures = [int(value) / 1000 for value in _first_lines(files, "/temp")]
     gpu = _first_lines(files, "/mpgpu/utilization")
-    hdr_type = "".join(files["/sys/class/amhdmitx/amhdmitx0/hdmi_hdr_status"])
+    picture_mode = _picture_mode("".join(files["/sys/class/display/mode"]))
+    # These go to a TV on HDMI only, whatever the driver says: cvbs is the AV jack.
+    colors = files if picture_mode and "cvbs" not in picture_mode else {}
     crashes = [int(seconds) for seconds in files["crash"]]
-    services = [line.split()[3] for line in files["service"]]
+    units = [line.split() for line in files["service"]]
+    services = [unit[3] for unit in units]
+    failed = tuple(unit[0] for unit in units if unit[3] == "failed")
 
     return Reading(
         macs=tuple(map(format_mac, _first_lines(files, "/address"))),
@@ -166,12 +186,16 @@ def parse(output: str, previous: Reading | None = None) -> Reading:
         network_out=network_out,
         cable_speed=_cable_speed(_first_lines(files, "/speed")),
         temperature=round(max(temperatures), 1) if temperatures else None,
-        picture_mode=_picture_mode("".join(files["/sys/class/display/mode"])),
-        hdr_type=HDR_TYPES.get(hdr_type),
+        picture_mode=picture_mode,
+        hdr_type=HDR_TYPES.get("".join(_first_lines(colors, "/hdmi_hdr_status"))),
+        color_format=COLOR_FORMATS.get("".join(_first_lines(colors, "/cs"))),
+        color_depth=COLOR_DEPTHS.get("".join(_first_lines(colors, "/cd"))),
+        storage_wear=_storage_wear(_first_lines(files, "/life_time")),
         last_crash=dt_util.utc_from_timestamp(max(crashes)) if crashes else None,
         # No services at all means systemctl failed: sshd itself is one.
         running_services=services.count("running") if services else None,
-        failed_services=services.count("failed") if services else None,
+        failed_services=len(failed) if services else None,
+        failed_service_names=failed if services else None,
     )
 
 
@@ -212,6 +236,13 @@ def _storage_usage(lines: list[str]) -> float | None:
         return None
     used, available = map(int, lines[-1].split()[2:4])
     return _percent(used, used + available)
+
+
+def _storage_wear(estimates: list[str]) -> int | None:
+    """Return how much of its life the built-in storage has used, in percent."""
+    steps = [int(step, 16) for line in estimates for step in line.split()]
+    known = [step for step in steps if step in WEAR_STEPS]
+    return max(known) * 10 if known else None
 
 
 def _cable_speed(speeds: list[str]) -> int | None:

@@ -42,6 +42,10 @@ def test_first_reading(freezer: FrozenDateTimeFactory) -> None:
     assert reading.cable_speed == 1000
     assert reading.picture_mode == "2160p60hz"
     assert reading.hdr_type == "sdr"
+    assert reading.color_format == "ycbcr_422"
+    assert reading.color_depth == 10
+    assert reading.storage_wear == 10
+    assert reading.failed_service_names == ()
     # The newer of the two crash logs.
     assert reading.last_crash == datetime(2026, 12, 29, 0, 47, 43, tzinfo=UTC)
     assert reading.swap_usage is None
@@ -186,12 +190,82 @@ def test_new_hdr_type_is_not_taken_for_another_one() -> None:
     assert parse(with_line(OUTPUT, source, "HDR12")).hdr_type is None
 
 
-def test_failed_service_is_counted() -> None:
+@pytest.mark.parametrize(
+    ("number", "shown"),
+    [
+        ("0", "rgb"),
+        ("1", "ycbcr_422"),
+        ("2", "ycbcr_444"),
+        ("3", "ycbcr_420"),
+        ("4", None),
+    ],
+)
+def test_color_format_is_the_one_that_the_driver_counts(
+    number: str, shown: str | None
+) -> None:
+    output = with_line(OUTPUT, "/sys/class/amhdmitx/amhdmitx0/cs", number)
+    assert parse(output).color_format == shown
+
+
+@pytest.mark.parametrize(
+    ("number", "bits"),
+    [
+        ("4", 8),
+        ("5", 10),
+        ("6", 12),
+        ("7", 16),
+        # The driver of the older chips counts from 0, and not the same things.
+        ("0", None),
+        ("3", None),
+    ],
+)
+def test_color_depth_is_only_taken_from_the_newer_driver(
+    number: str, bits: int | None
+) -> None:
+    output = with_line(OUTPUT, "/sys/class/amhdmitx/amhdmitx0/cd", number)
+    assert parse(output).color_depth == bits
+
+
+@pytest.mark.parametrize("mode", ["null", "576cvbs", "480cvbs"])
+def test_colors_need_a_tv_on_hdmi(mode: str) -> None:
+    reading = parse(with_line(OUTPUT, "/sys/class/display/mode", mode))
+
+    assert reading.hdr_type is None
+    assert reading.color_format is None
+    assert reading.color_depth is None
+
+
+@pytest.mark.parametrize(
+    ("estimates", "wear"),
+    [
+        ("0x01 0x01", 10),
+        ("0x02 0x03", 30),
+        ("0x0a 0x01", 100),
+        # Past the life that its maker gave it.
+        ("0x0b 0x0a", 110),
+        ("0x00 0x04", 40),
+        ("0x00 0x00", None),
+        # Not a step that the standard knows.
+        ("0xff 0x02", 20),
+    ],
+)
+def test_storage_wear_is_the_worst_estimate(estimates: str, wear: int | None) -> None:
+    output = with_line(OUTPUT, "/sys/block/mmcblk0/device/life_time", estimates)
+    assert parse(output).storage_wear == wear
+
+
+def test_storage_wear_of_the_worst_of_two() -> None:
+    second = "/sys/block/mmcblk1/device/life_time:0x05 0x01\n"
+    assert parse(OUTPUT + second).storage_wear == 50
+
+
+def test_failed_service_is_counted_and_named() -> None:
     failed = "service:smbd.service loaded failed failed Samba SMB Daemon\n"
 
     reading = parse(OUTPUT + failed)
 
     assert reading.failed_services == 1
+    assert reading.failed_service_names == ("smbd.service",)
     assert reading.running_services == 25
 
 
@@ -204,6 +278,7 @@ def test_missing_source_blanks_only_its_own_value() -> None:
     output = without(output, "/sys/class/amhdmitx/")
     output = without(output, "/sys/class/net/eth0/speed")
     output = without(output, "crash:")
+    output = without(output, "/sys/block/")
 
     reading = parse(output)
 
@@ -214,6 +289,10 @@ def test_missing_source_blanks_only_its_own_value() -> None:
     assert reading.gpu_usage is None
     assert reading.picture_mode is None
     assert reading.hdr_type is None
+    assert reading.color_format is None
+    assert reading.color_depth is None
+    assert reading.storage_wear is None
+    assert reading.failed_service_names is None
     assert reading.cable_speed is None
     assert reading.last_crash is None
     assert reading.memory_usage == 32.1
