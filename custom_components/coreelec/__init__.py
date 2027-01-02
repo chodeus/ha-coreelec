@@ -11,6 +11,7 @@ from .card import async_add_card
 from .client import CoreElecClient
 from .const import CONF_REMOTE, DOMAIN, LOGGER
 from .coordinator import CoreElecConfigEntry, CoreElecCoordinator
+from .sound_system import async_follow_new_ids
 
 PLATFORMS = [
     Platform.BINARY_SENSOR,
@@ -26,8 +27,9 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Offer the card with the remote, and the action that holds a key."""
+    """Offer the card and the action that holds a key; follow renamed players."""
     await async_add_card(hass)
+    async_follow_new_ids(hass)
     async_register_platform_entity_service(
         hass,
         DOMAIN,

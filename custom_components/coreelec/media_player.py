@@ -205,8 +205,12 @@ class CoreElecPlayer(KodiEntity, MediaPlayerEntity, RestoreEntity):
                 # Kodi would do nothing, so only the sound system has to change.
                 await self._sound_system.async_mute(mute, self._context)
                 return
-        await self._async_change_sound("Application.SetMute", mute=mute)
+        done = await self._async_change_sound("Application.SetMute", mute=mute)
         self._kodi.async_expect_mute(mute)
+        if done is not mute:
+            # Kodi answers the old mute when it passes the order on over HDMI;
+            # the player of the sound system can show the new one seconds later.
+            self._sound_system.async_expect(mute)
 
     async def _async_is_kodi_muted(self) -> Any:
         with action_errors(), kodi_errors():
@@ -215,16 +219,17 @@ class CoreElecPlayer(KodiEntity, MediaPlayerEntity, RestoreEntity):
             )
             return sound["muted"]
 
-    async def _async_change_sound(self, method: str, **params: Any) -> None:
-        await self._async_ask(method, **params)
+    async def _async_change_sound(self, method: str, **params: Any) -> Any:
+        answer = await self._async_ask(method, **params)
         # Kodi announces nothing if a sound system on HDMI takes the order.
         self.coordinator.async_read_after(SOON)
+        return answer
 
     async def _async_ask_player(self, method: str, **params: Any) -> None:
         playback = self._kodi.playback
         if playback is not None and playback.player is not None:
             await self._async_ask(method, playerid=playback.player, **params)
 
-    async def _async_ask(self, method: str, **params: Any) -> None:
+    async def _async_ask(self, method: str, **params: Any) -> Any:
         with action_errors():
-            await self._kodi.async_request(method, **params)
+            return await self._kodi.async_request(method, **params)
