@@ -260,8 +260,11 @@ async def test_command_key_of_a_mac(page: Page, box: FakeBox) -> None:
     await _until(lambda: len(box.kodi.orders) == 2)
 
     sent = []
-    for key in ("Meta", "Enter"):
-        await page.order("Input.dispatchKeyEvent", type="keyDown", key=key, modifiers=4)
+    # With its text, like a browser that makes a click of Enter also then.
+    for key, text in (("Meta", ""), ("Enter", "\r")):
+        await page.order(
+            "Input.dispatchKeyEvent", type="keyDown", key=key, text=text, modifiers=4
+        )
         await asyncio.sleep(0.1)
         sent.append(len(box.kodi.orders))
         await asyncio.sleep(0.7)

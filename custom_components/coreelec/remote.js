@@ -199,14 +199,15 @@ class CoreElecRemote extends HTMLElement {
     key.addEventListener("contextmenu", (event) => event.preventDefault());
 
     key.addEventListener("keydown", (event) => {
+      const isPress = event.key === "Enter" || event.key === " ";
+      if (isPress) {
+        event.preventDefault();
+      }
       // A Mac does not tell when a key is released while Command is down.
       if (event.metaKey) {
         this._stop();
-      } else if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        if (!event.repeat) {
-          this._start(name);
-        }
+      } else if (isPress && !event.repeat) {
+        this._start(name);
       }
     });
     key.addEventListener("keyup", (event) => {
