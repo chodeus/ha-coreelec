@@ -1,5 +1,5 @@
 // Every browser gets this file as it is, and Home Assistant still supports some from
-// 2018: use no newer syntax and no newer CSS.
+// 2018: use no newer syntax, and newer CSS only where the card works without it.
 
 const TYPE = "coreelec-remote";
 // Each key has the name of its entity; the ones for the volume have that of an action.
@@ -192,7 +192,10 @@ class CoreElecRemote extends HTMLElement {
     key.addEventListener("contextmenu", (event) => event.preventDefault());
 
     key.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") {
+      // A Mac does not tell when a key is released while Command is down.
+      if (event.metaKey) {
+        this._stop();
+      } else if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         if (!event.repeat) {
           this._start(name);
@@ -220,17 +223,22 @@ class CoreElecRemote extends HTMLElement {
       return;
     }
     const entities = this._hass.entities;
-    const player = entities[this._config.entity] || {};
+    const given = this._config.entity;
+    const box = (entities[given] || {}).device_id;
     this._ids = {};
     for (const id of Object.keys(entities)) {
       const entity = entities[id];
       if (
         id.startsWith("button.") &&
         entity.platform === "coreelec" &&
-        entity.device_id === player.device_id
+        entity.device_id === box
       ) {
         this._ids[entity.translation_key] = id;
       }
+    }
+    if (isPlayer(this._hass, given)) {
+      this._ids.volume_down = given;
+      this._ids.volume_up = given;
     }
   }
 
@@ -239,14 +247,14 @@ class CoreElecRemote extends HTMLElement {
       return;
     }
     const { states, entities, localize } = this._hass;
-    const player = states[this._config.entity];
-    this._card.style.display = player ? "" : "none";
-    this._warning.style.display = player ? "none" : "";
-    if (!player) {
+    const given = states[this._config.entity];
+    this._card.style.display = given ? "" : "none";
+    this._warning.style.display = given ? "none" : "";
+    if (!given) {
       this._warning.textContent = localize("ui.card.common.entity_not_found");
     }
     const isOff =
-      !player || player.state === "off" || player.state === "unavailable";
+      !given || given.state === "off" || given.state === "unavailable";
     if (isOff) {
       this._stop();
     }
@@ -262,9 +270,11 @@ class CoreElecRemote extends HTMLElement {
         key.title = entities[id].name;
       }
       // The place of a key whose entity the user disabled stays empty.
-      key.style.visibility = VOLUME[name] || id ? "" : "hidden";
+      key.style.visibility = id ? "" : "hidden";
       key.disabled = isOff;
     }
+    const volume = this._keys.volume_up.parentNode;
+    volume.style.display = this._ids.volume_up ? "" : "none";
   }
 
   _start(name) {
@@ -326,9 +336,10 @@ class CoreElecRemote extends HTMLElement {
   }
 
   _send(name) {
-    const [domain, service, entity_id] = VOLUME[name]
-      ? ["media_player", name, this._config.entity]
-      : ["button", "press", this._ids[name]];
+    const entity_id = this._ids[name];
+    const [domain, service] = VOLUME[name]
+      ? ["media_player", name]
+      : ["button", "press"];
     return this._hass.callService(domain, service, {}, { entity_id });
   }
 
@@ -352,7 +363,11 @@ class CoreElecRemote extends HTMLElement {
   }
 }
 
-if (!customElements.get(TYPE)) {
+// Home Assistant replaces customElements, and 2026.10 does so after it loads this file.
+customElements.whenDefined("home-assistant").then(() => {
+  if (customElements.get(TYPE)) {
+    return;
+  }
   customElements.define(TYPE, CoreElecRemote);
   window.customCards = window.customCards || [];
   window.customCards.push({
@@ -366,4 +381,4 @@ if (!customElements.get(TYPE)) {
         ? { config: { type: `custom:${TYPE}`, entity } }
         : null,
   });
-}
+});

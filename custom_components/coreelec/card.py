@@ -1,5 +1,6 @@
 """The card with the keys of the remote, for every dashboard."""
 
+from hashlib import sha256
 from pathlib import Path
 from typing import Final
 
@@ -8,7 +9,6 @@ from homeassistant.components.http import (  # type: ignore[attr-defined]
     StaticPathConfig,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN
 
@@ -18,11 +18,11 @@ URL: Final = f"/{DOMAIN}/{FILE.name}"
 
 async def async_add_card(hass: HomeAssistant) -> None:
     """Let every page of Home Assistant load the card."""
-    if frontend.DATA_EXTRA_MODULE_URL not in hass.data:
+    if "frontend" not in hass.config.components:
         return
     await hass.http.async_register_static_paths(
         [StaticPathConfig(URL, str(FILE), cache_headers=True)]
     )
-    # Browsers keep the file for a month, so each version needs an address of its own.
-    integration = await async_get_integration(hass, DOMAIN)
-    frontend.add_extra_js_url(hass, f"{URL}?v={integration.version}")
+    # Browsers keep the file for a month, so each change needs an address of its own.
+    content = await hass.async_add_executor_job(FILE.read_bytes)
+    frontend.add_extra_js_url(hass, f"{URL}?v={sha256(content).hexdigest()[:8]}")

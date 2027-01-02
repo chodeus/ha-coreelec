@@ -149,15 +149,15 @@ The field **Keyboard** types a text into Kodi, such as the name of a film. First
 
 The integration can add a page to the sidebar with the remote, the keyboard and the player. It is off at first. To turn it on, go to **Settings > Devices & services > CoreELEC**, choose the gear icon next to the box and turn on **Remote dashboard**. Every user of your Home Assistant can open the page.
 
-The remote is also a card for a dashboard of your own: choose **Edit dashboard**, **Add card** and **By card** there, and search for **CoreELEC remote**. In YAML, with the entity ID of your player:
+The remote is also a card for a dashboard of your own: choose **Edit dashboard**, **Add card** and **By card** there, and search for **CoreELEC remote**. In YAML, with the entity ID of your player, or of one of the keys if you disabled the player:
 
 ```yaml
 type: custom:coreelec-remote
 entity: media_player.coreelec
 ```
 
-- **Grey keys** mean that Kodi is off or that Home Assistant cannot reach the box.
-- **To leave a key out**, disable its entity. On the page this also works for the keyboard, the formats and **Restart Kodi**.
+- **Grey keys** mean that Home Assistant has no connection to Kodi. Usually Kodi or the box is off; [Player](#player) names another reason.
+- **To leave a key out**, disable its entity. On the page this also works for the keyboard, the formats, **Restart Kodi**, and the player with the volume keys.
 - If a dashboard says that `coreelec-remote` does not exist, reload the page.
 
 ## Good to know

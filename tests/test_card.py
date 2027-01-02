@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from hashlib import sha256
 from itertools import chain, groupby
 from operator import itemgetter
 from pathlib import Path
@@ -17,7 +18,6 @@ from homeassistant.components import frontend
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from homeassistant.loader import async_get_integration
 from homeassistant.setup import async_setup_component
 
 from .chrome import Page, open_page, running_chrome
@@ -44,15 +44,14 @@ def chrome(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
 
 
 @pytest.fixture
-async def page(
+async def script(
     hass: HomeAssistant,
     entry: MockConfigEntry,
     box: FakeBox,
-    chrome: str,
     tmp_path: Path,
     hass_client_no_auth: Callable[[], Awaitable[TestClient]],
-) -> AsyncIterator[Page]:
-    """Return a page with the card of the box."""
+) -> str:
+    """Return the address that the web page has for the card."""
     (tmp_path / "hass_frontend").mkdir()
     config = {"development_repo": str(tmp_path)}
     ready = await async_setup_component(hass, "frontend", {"frontend": config})
@@ -61,7 +60,13 @@ async def page(
     await hass.async_block_till_done(wait_background_tasks=True)
     (script,) = hass.data[frontend.DATA_EXTRA_MODULE_URL].urls
     client = await hass_client_no_auth()
-    async with open_page(hass, chrome, str(client.make_url(script)), script) as page:
+    return str(client.make_url(script))
+
+
+@pytest.fixture
+async def page(hass: HomeAssistant, chrome: str, script: str) -> AsyncIterator[Page]:
+    """Return a page with the card of the box."""
+    async with open_page(hass, chrome, script) as page:
         await page.add(entity=PLAYER)
         yield page
 
@@ -103,6 +108,17 @@ async def test_keys_and_their_places(page: Page, box: FakeBox) -> None:
         *(_pressed("menu"), _pressed("down"), _pressed("info")),
         *(_volume("decrement"), _volume("increment")),
     ]
+
+
+async def test_page_that_loads_the_card_last(
+    hass: HomeAssistant, box: FakeBox, chrome: str, script: str
+) -> None:
+    """Home Assistant 2026.10 loads it first, and a later version after the app."""
+    async with open_page(hass, chrome, script, is_app_first=True) as page:
+        await page.add(entity=PLAYER)
+        await _tap(page, "Up")
+
+    assert box.kodi.orders == [_pressed("up")]
 
 
 @pytest.mark.parametrize("how", ["finger", "mouse", "Enter", "Space"])
@@ -219,6 +235,23 @@ async def test_what_else_ends_a_held_key(
     assert len(box.kodi.orders) == sent
 
 
+async def test_command_key_of_a_mac(page: Page, box: FakeBox) -> None:
+    """As long as it is down, a Mac does not tell that another key is released."""
+    await page.press("Up", "Enter")
+    await _until(lambda: len(box.kodi.orders) == 2)
+
+    sent = []
+    for key in ("Meta", "Enter"):
+        await page.order("Input.dispatchKeyEvent", type="keyDown", key=key, modifiers=4)
+        await asyncio.sleep(0.1)
+        sent.append(len(box.kodi.orders))
+        await asyncio.sleep(0.7)
+        sent.append(len(box.kodi.orders))
+    await page.release()
+
+    assert sent == [sent[0]] * 4
+
+
 async def test_swipe_that_begins_on_a_key_scrolls_the_page(
     page: Page, box: FakeBox
 ) -> None:
@@ -309,6 +342,28 @@ async def test_key_whose_entity_is_disabled(
     assert box.kodi.orders == [_pressed("down")]
 
 
+async def test_box_whose_player_is_disabled(
+    hass: HomeAssistant, page: Page, box: FakeBox
+) -> None:
+    """Any other entity of the box leads to its keys; the volume is the player's."""
+    er.async_get(hass).async_update_entity(
+        PLAYER, disabled_by=er.RegistryEntryDisabler.USER
+    )
+    await hass.async_block_till_done()
+    await page.run("card.remove()")
+    await page.add(entity="button.ugoos_am9_pro_up")
+
+    await _tap(page, "Down")
+
+    keys = await page.run(
+        "[...card.shadowRoot.querySelectorAll('button')]"
+        ".filter((key) => key.checkVisibility()).map((key) => key.title)"
+    )
+    corners = ["Back", "Home", "Menu", "Info"]
+    assert sorted(keys) == sorted(["Up", "Left", "OK", "Right", "Down", *corners])
+    assert box.kodi.orders == [_pressed("down")]
+
+
 async def test_card_for_each_of_two_boxes(
     hass: HomeAssistant, page: Page, box: FakeBox, other: FakeBox, saved: dict[str, Any]
 ) -> None:
@@ -371,24 +426,25 @@ async def test_card_in_the_card_picker(hass: HomeAssistant, page: Page) -> None:
         assert suggested == suggestion, entity
 
 
-async def test_address_of_each_version(hass: HomeAssistant, page: Page) -> None:
+async def test_address_changes_with_the_card(hass: HomeAssistant, page: Page) -> None:
     """Browsers keep what they got from an address for a month."""
-    version = (await async_get_integration(hass, DOMAIN)).version
     (address,) = hass.data[frontend.DATA_EXTRA_MODULE_URL].urls
+    content = await page.run("fetch(location).then((answer) => answer.text())")
     kept = await page.run(
         "fetch(location).then((answer) => answer.headers.get('Cache-Control'))"
     )
 
-    assert address == f"/coreelec/remote.js?v={version}"
+    digest = sha256(content.encode()).hexdigest()
+    assert address == f"/coreelec/remote.js?v={digest[:8]}"
     assert kept == "public, max-age=2678400"
 
 
 async def test_update_while_a_page_is_open(page: Page, box: FakeBox) -> None:
     """Home Assistant then gives the new file to a page that has the old one."""
-    await page.run("import('/coreelec/remote.js?v=0.0.1').then(() => null)")
+    await page.run("import('/coreelec/remote.js?v=other').then(() => null)")
 
     await _tap(page, "Up")
     offers = await page.run("window.customCards")
 
-    assert len(offers) == 1
+    assert (len(offers), page.errors) == (1, [])
     assert box.kodi.orders == [_pressed("up")]

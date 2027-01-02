@@ -181,6 +181,47 @@ async def test_entity_that_the_user_disabled(
     assert len(cards) == 4
 
 
+async def test_page_without_the_player(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    browser: MockHAClientWebSocket,
+) -> None:
+    """Who disabled it still has the keys, and nothing tells if Kodi is off."""
+    await hass.config_entries.async_setup(entry.entry_id)
+    await _switch(hass, entry, on=True)
+    entities = er.async_get(hass)
+    for entity in (PLAYER, "button.ugoos_am9_pro_up"):
+        entities.async_update_entity(entity, disabled_by=er.RegistryEntryDisabler.USER)
+
+    remote, restart, keyboard, formats = await _cards(hass, browser)
+
+    down = "button.ugoos_am9_pro_down"
+    assert remote == {"type": "custom:coreelec-remote", "entity": down}
+    assert "visibility" not in restart
+    rows = [_names(hass, card) for card in (restart, keyboard, formats)]
+    assert rows == [["Restart Kodi"], ["Keyboard"], ["Video format", "Audio format"]]
+
+
+async def test_page_without_any_entity(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    browser: MockHAClientWebSocket,
+) -> None:
+    await hass.config_entries.async_setup(entry.entry_id)
+    await _switch(hass, entry, on=True)
+    entities = er.async_get(hass)
+    for one in er.async_entries_for_config_entry(entities, entry.entry_id):
+        entities.async_update_entity(
+            one.entity_id, disabled_by=er.RegistryEntryDisabler.USER
+        )
+
+    cards = await _cards(hass, browser)
+
+    assert cards == []
+
+
 async def test_page_for_each_of_two_boxes(
     hass: HomeAssistant,
     entry: MockConfigEntry,

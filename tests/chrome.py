@@ -1,7 +1,7 @@
 """A page of Home Assistant in a real Chrome, and a person who uses the card in it."""
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Iterable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from itertools import count
 import json
@@ -28,7 +28,23 @@ KEYBOARD = {
     "Space": {"key": " ", "windowsVirtualKeyCode": 32, "text": " "},
 }
 
-# What a card gets from Home Assistant's web page, with the texts that it has there.
+# The web page brings its own list of elements, which has none of the browser's old one.
+APP = """
+const browser = customElements;
+const elements = {};
+Object.defineProperty(window, "customElements", {
+  value: {
+    get: (name) => elements[name],
+    define: (name, element) => {
+      elements[name] = element;
+      browser.define(name, element);
+    },
+    whenDefined: (name) => browser.whenDefined(name),
+  },
+});
+customElements.define("home-assistant", class extends HTMLElement {});
+"""
+# What a card gets from the web page, with the texts that it has there.
 PAGE = """
 document.body.textContent = "";
 document.body.style.height = "3000px";
@@ -88,16 +104,17 @@ def _port(file: Path) -> str:
 
 @asynccontextmanager
 async def open_page(
-    hass: HomeAssistant, chrome: str, address: str, script: str
+    hass: HomeAssistant, chrome: str, script: str, *, is_app_first: bool = False
 ) -> AsyncIterator[Page]:
-    """Open a page of this Home Assistant that has loaded the script."""
+    """Open a page of this Home Assistant with the card that the script has."""
     async with ClientSession(chrome) as session:
         async with session.put("/json/new") as answer:
             tab = await answer.json()
         async with session.ws_connect(tab["webSocketDebuggerUrl"]) as socket:
             page = Page(hass, socket)
             reader = asyncio.create_task(page.read())
-            await page.load(address, script)
+            scripts = [f"import({script!r}).then(() => null)", APP]
+            await page.load(script, reversed(scripts) if is_app_first else scripts)
             yield page
             reader.cancel()
         await session.get(f"/json/close/{tab['id']}")
@@ -119,26 +136,30 @@ class Page:
         async for message in self._socket:
             match message.json():
                 case {"id": number, **answer}:
-                    self._answers.pop(number).set_result(answer)
+                    # Whoever asked may have been cancelled since then.
+                    if not (waiting := self._answers.pop(number)).done():
+                        waiting.set_result(answer)
                 case {"method": "Page.loadEventFired"}:
                     self._is_loaded.set()
                 case {"method": "Runtime.bindingCalled", "params": {"payload": call}}:
                     self._hass.async_create_task(self._call(*json.loads(call)))
+                case {"method": "Runtime.exceptionThrown", "params": error}:
+                    self.errors.append(str(error))
 
-    async def load(self, address: str, script: str) -> None:
-        """Load the script of the card as the web page does."""
+    async def load(self, address: str, scripts: Iterable[str]) -> None:
+        """Run the scripts one after the other in a page with this address."""
         await self.order("Page.enable")
         await self.order("Runtime.enable")
         await self.order("Runtime.addBinding", name="toHomeAssistant")
         await self.order("Page.navigate", url=address)
         await self._is_loaded.wait()
-        await self.run(PAGE)
-        await self.run(f"import({script!r}).then(() => null)")
+        for script in (*scripts, PAGE):
+            await self.run(script)
 
     async def add(self, **config: Any) -> None:
         """Put the card on the page."""
         await self.run(
-            "globalThis.card = document.createElement('coreelec-remote');"
+            "globalThis.card = new (customElements.get('coreelec-remote'))();"
             f"card.setConfig({json.dumps(config)});"
             "document.body.append(card);"
         )
