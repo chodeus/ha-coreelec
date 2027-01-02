@@ -133,7 +133,7 @@ When a screensaver is on, the first key only ends it.
 - **Live TV and radio:** OK opens the list of channels instead.
 - **PM4K, and players made from it,** show a film in a window of their own, and decide themselves what a held key does there.
 - Where Kodi has nothing else for a held key, it acts like a press.
-- **On the card,** an arrow key goes on until you let it go: each of them in the menus, and Left and Right also during a film. The volume keys go on too.
+- **On the card,** an arrow key goes on until you let it go: each of them in the menus, and Left and Right also during a film. In the menu of a disc, Up and Down move one step. The keys for louder and quieter go on too.
 
 There is no button that switches the box off, because the integration could not switch it on again.
 
@@ -157,6 +157,7 @@ entity: media_player.coreelec
 ```
 
 - **Grey keys** mean that Home Assistant has no connection to Kodi. Usually Kodi or the box is off; [Player](#player) names another reason. The page then also has the button **Restart Kodi**.
+- **The mute key** is colored while the sound is muted. [Player](#player) tells what it can mute.
 - **To leave a key out**, disable its entity. On the page this also works for the keyboard, the formats, **Restart Kodi**, and the player with the volume keys.
 - If a dashboard says that `coreelec-remote` does not exist, reload the page.
 

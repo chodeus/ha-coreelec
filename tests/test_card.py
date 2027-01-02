@@ -36,6 +36,10 @@ def _volume(change: str) -> Order:
     return "Application.SetVolume", {"volume": change}
 
 
+def _mute(is_muted: bool) -> Order:
+    return "Application.SetMute", {"mute": is_muted}
+
+
 @pytest.fixture(scope="session")
 def chrome(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     """Return the address of a Chrome that runs as long as the tests."""
@@ -96,7 +100,7 @@ async def test_keys_and_their_places(page: Page, box: FakeBox) -> None:
         ["Back", "Up", "Home"],
         ["Left", "OK", "Right"],
         ["Menu", "Down", "Info"],
-        ["Volume down", "Volume up"],
+        ["Volume down", "Volume mute", "Volume up"],
     ]
 
     for name in chain(*rows):
@@ -106,7 +110,7 @@ async def test_keys_and_their_places(page: Page, box: FakeBox) -> None:
         *(_pressed("back"), _pressed("up"), ("Input.Home", {})),
         *(_pressed("left"), _pressed("select"), _pressed("right")),
         *(_pressed("menu"), _pressed("down"), _pressed("info")),
-        *(_volume("decrement"), _volume("increment")),
+        *(_volume("decrement"), _mute(True), _volume("increment")),
     ]
 
 
@@ -170,6 +174,21 @@ async def test_held_key_is_one_long_press(
 
     long_press = {"button": name, "keymap": "KB", "holdtime": 1000}
     assert box.kodi.orders == [("Input.ButtonEvent", long_press)]
+
+
+async def test_mute_key(hass: HomeAssistant, page: Page, box: FakeBox) -> None:
+    """Held, it must not go on: the sound would come and go."""
+    await page.press("Volume mute")
+    await _until(lambda: hass.states.get(PLAYER).attributes["is_volume_muted"])
+    await page.update()
+    await asyncio.sleep(0.4)
+    await page.release()
+    is_on = await page.run("key('Volume mute').getAttribute('aria-pressed')")
+    assert is_on == "true"
+
+    await _tap(page, "Volume mute")
+
+    assert box.kodi.orders == [_mute(True), _mute(False)]
 
 
 async def test_held_key_after_a_click_on_another(page: Page, box: FakeBox) -> None:

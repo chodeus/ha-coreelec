@@ -56,6 +56,7 @@ customElements.define("ha-state-icon", class extends HTMLElement {
 const TEXTS = {
   "ui.card.common.entity_not_found": "Entity not found",
   "ui.card.media_player.media_volume_down": "Volume down",
+  "ui.card.media_player.media_volume_mute": "Volume mute",
   "ui.card.media_player.media_volume_up": "Volume up",
 };
 const calls = [];

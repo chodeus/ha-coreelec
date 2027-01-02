@@ -7,10 +7,11 @@ const ROWS = [
   ["back", "up", "home"],
   ["left", "select", "right"],
   ["menu", "down", "info"],
-  ["volume_down", "volume_up"],
+  ["volume_down", "volume_mute", "volume_up"],
 ];
 const VOLUME = {
   volume_down: "mdi:volume-minus",
+  volume_mute: "mdi:volume-off",
   volume_up: "mdi:volume-plus",
 };
 
@@ -50,6 +51,9 @@ const STYLE = `
     touch-action: manipulation;
     transition: background-color 0.2s;
   }
+  button[aria-pressed="true"] {
+    color: var(--primary-color);
+  }
   button.pressed {
     background: var(--primary-color);
     color: var(--text-primary-color);
@@ -70,6 +74,9 @@ const STYLE = `
 `;
 
 const pause = (time) => new Promise((resolve) => setTimeout(resolve, time));
+
+const isMuted = (state) =>
+  Boolean(state && state.attributes.is_volume_muted);
 
 const isPlayer = (hass, id) => {
   const entity = hass.entities[id];
@@ -237,8 +244,9 @@ class CoreElecRemote extends HTMLElement {
       }
     }
     if (isPlayer(this._hass, given)) {
-      this._ids.volume_down = given;
-      this._ids.volume_up = given;
+      for (const name of Object.keys(VOLUME)) {
+        this._ids[name] = given;
+      }
     }
   }
 
@@ -273,8 +281,9 @@ class CoreElecRemote extends HTMLElement {
       key.style.visibility = id ? "" : "hidden";
       key.disabled = isOff;
     }
-    const volume = this._keys.volume_up.parentNode;
-    volume.style.display = this._ids.volume_up ? "" : "none";
+    const mute = this._keys.volume_mute;
+    mute.setAttribute("aria-pressed", isMuted(given));
+    mute.parentNode.style.display = this._ids.volume_mute ? "" : "none";
   }
 
   _start(name) {
@@ -321,7 +330,7 @@ class CoreElecRemote extends HTMLElement {
     this._vibrate();
     try {
       const first = VOLUME[press.name]
-        ? this._send(press.name).then(() => true)
+        ? this._send(press.name).then(() => press.name !== "volume_mute")
         : this._sendHold(press.name);
       const [isRepeated] = await Promise.all([first, pause(REPEAT)]);
       while (isRepeated && this._press === press) {
@@ -340,7 +349,11 @@ class CoreElecRemote extends HTMLElement {
     const [domain, service] = VOLUME[name]
       ? ["media_player", name]
       : ["button", "press"];
-    return this._hass.callService(domain, service, {}, { entity_id });
+    const data =
+      name === "volume_mute"
+        ? { is_volume_muted: !isMuted(this._hass.states[entity_id]) }
+        : {};
+    return this._hass.callService(domain, service, data, { entity_id });
   }
 
   // Only the box knows if Kodi has a long press for the key in the window that is open.
