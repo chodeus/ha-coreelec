@@ -1,5 +1,6 @@
 """The page with the remote, as Home Assistant shows it."""
 
+import asyncio
 import logging
 from pathlib import Path
 import sys
@@ -12,13 +13,15 @@ from pytest_homeassistant_custom_component.typing import (
     WebSocketGenerator,
 )
 
+from custom_components.coreelec import client as client_module
 from custom_components.coreelec.client import async_get_host_key
 from custom_components.coreelec.const import CONF_HOST_KEY, DOMAIN
 from homeassistant.components import frontend
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PORT
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.setup import async_setup_component
 from homeassistant.util.yaml import parse_yaml
 
@@ -119,7 +122,37 @@ async def test_what_is_on_the_page(
     assert _names(hass, keyboard) == ["Keyboard"]
     assert _names(hass, formats) == ["Video format", "Audio format"]
     (condition,) = restart["visibility"]
-    assert condition == {"condition": "state", "entity": PLAYER, "state": "off"}
+    states = ["off", "unavailable"]
+    assert condition == {"condition": "state", "entity": PLAYER, "state": states}
+
+
+async def test_restart_for_a_kodi_that_hangs(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    browser: MockHAClientWebSocket,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await hass.config_entries.async_setup(entry.entry_id)
+    await _switch(hass, entry, on=True)
+    _, restart, *_ = await _cards(hass, browser)
+    (condition,) = restart["visibility"]
+    (row,) = restart["entities"]
+
+    def is_shown() -> bool:
+        return hass.states.get(condition["entity"]).state in condition["state"]
+
+    assert not is_shown()
+
+    changed = asyncio.Event()
+    async_track_state_change_event(hass, PLAYER, callback(lambda _: changed.set()))
+    box.kodi.is_stuck = True
+    monkeypatch.setattr(client_module, "TIMEOUT", 0.5)
+    box.kodi.announce("Player.OnPlay")
+    async with asyncio.timeout(5):
+        await changed.wait()
+    assert is_shown()
+    assert hass.states.get(row["entity"]).state != "unavailable"
 
 
 async def test_card_in_the_readme(

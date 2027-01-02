@@ -9,7 +9,7 @@ from homeassistant.components.lovelace.const import (
     MODE_YAML,
 )
 from homeassistant.components.lovelace.dashboard import LovelaceConfig
-from homeassistant.const import Platform
+from homeassistant.const import STATE_OFF, STATE_UNAVAILABLE, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.json import cached_json_fragment, json_fragment
@@ -85,8 +85,10 @@ class RemotePage(LovelaceConfig):
         keys = [self._entity(Platform.BUTTON, name) for name in KEYS]
         # The card finds the keys with any entity of the box.
         known = next(filter(None, [player, *keys]), None)
-        kodi_is_off = {"condition": "state", "entity": player, "state": "off"}
-        restart_if = {"visibility": [kodi_is_off]} if player else {}
+        # A Kodi that hangs makes the player unavailable, and needs a restart the most.
+        states = [STATE_OFF, STATE_UNAVAILABLE]
+        no_kodi = {"condition": "state", "entity": player, "state": states}
+        restart_if = {"visibility": [no_kodi]} if player else {}
         cards = [
             *_card("custom:coreelec-remote", known),
             *self._rows(Platform.BUTTON, "restart_kodi", **restart_if),

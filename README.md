@@ -156,7 +156,7 @@ type: custom:coreelec-remote
 entity: media_player.coreelec
 ```
 
-- **Grey keys** mean that Home Assistant has no connection to Kodi. Usually Kodi or the box is off; [Player](#player) names another reason.
+- **Grey keys** mean that Home Assistant has no connection to Kodi. Usually Kodi or the box is off; [Player](#player) names another reason. The page then also has the button **Restart Kodi**.
 - **To leave a key out**, disable its entity. On the page this also works for the keyboard, the formats, **Restart Kodi**, and the player with the volume keys.
 - If a dashboard says that `coreelec-remote` does not exist, reload the page.
 

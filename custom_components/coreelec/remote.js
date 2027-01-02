@@ -363,7 +363,7 @@ class CoreElecRemote extends HTMLElement {
   }
 }
 
-// Home Assistant replaces customElements, and 2026.10 does so after it loads this file.
+// Home Assistant replaces customElements, and 2026.10 may load this file before that.
 customElements.whenDefined("home-assistant").then(() => {
   if (customElements.get(TYPE)) {
     return;
