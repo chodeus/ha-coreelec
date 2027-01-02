@@ -60,8 +60,8 @@
 /sys/class/mpgpu/utilization:11
 /sys/class/display/mode:2160p60hz
 /sys/class/amhdmitx/amhdmitx0/hdmi_hdr_status:SDR
-/sys/class/amhdmitx/amhdmitx0/cs:2
-/sys/class/amhdmitx/amhdmitx0/cd:4
+/sys/class/amhdmitx/amhdmitx0/cs:1
+/sys/class/amhdmitx/amhdmitx0/cd:5
 /sys/class/net/eth0/address:02:00:00:00:00:01
 /sys/class/net/wlan0/address:02:00:00:00:00:02
 /sys/class/net/eth0/speed:1000

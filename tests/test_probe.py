@@ -42,8 +42,8 @@ def test_first_reading(freezer: FrozenDateTimeFactory) -> None:
     assert reading.cable_speed == 1000
     assert reading.picture_mode == "2160p60hz"
     assert reading.hdr_type == "sdr"
-    assert reading.color_format == "ycbcr_444"
-    assert reading.color_depth == 8
+    assert reading.color_format == "ycbcr_422"
+    assert reading.color_depth == 10
     assert reading.storage_wear == 10
     assert reading.failed_service_names == ()
     # The newer of the two crash logs.

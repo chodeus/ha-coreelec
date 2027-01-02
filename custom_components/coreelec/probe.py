@@ -151,7 +151,7 @@ def parse(output: str, previous: Reading | None = None) -> Reading:
     temperatures = [int(value) / 1000 for value in _first_lines(files, "/temp")]
     gpu = _first_lines(files, "/mpgpu/utilization")
     picture_mode = _picture_mode("".join(files["/sys/class/display/mode"]))
-    # Whatever the driver says: no colors go to no TV, or to one on the AV jack.
+    # These go to a TV on HDMI only, whatever the driver says: cvbs is the AV jack.
     colors = files if picture_mode and "cvbs" not in picture_mode else {}
     crashes = [int(seconds) for seconds in files["crash"]]
     units = [line.split() for line in files["service"]]
