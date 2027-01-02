@@ -1,5 +1,6 @@
 """The player: what Kodi plays, and the controls for it."""
 
+import asyncio
 from typing import Any, Final, override
 
 from homeassistant.components.media_player import (
@@ -13,11 +14,14 @@ from homeassistant.components.media_player.const import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.restore_state import RestoredExtraData, RestoreEntity
 
 from .const import SOON
 from .coordinator import CoreElecConfigEntry, CoreElecCoordinator
 from .entity import KodiEntity, action_errors
+from .kodi import kodi_errors
 from .picture import async_fetch_picture
+from .sound_system import SoundSystem
 
 # Kodi takes requests one by one anyway.
 PARALLEL_UPDATES = 0
@@ -34,6 +38,8 @@ WHILE_PLAYING: Final = (
     | MediaPlayerEntityFeature.NEXT_TRACK
     | MediaPlayerEntityFeature.PREVIOUS_TRACK
 )
+# Kept over a restart of Home Assistant: Kodi cannot be asked if a mute is its own.
+HAS_KODI_MUTED_ITSELF: Final = "has_kodi_muted_itself"
 
 
 async def async_setup_entry(
@@ -42,25 +48,53 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Create the player of the box."""
-    async_add_entities([CoreElecPlayer(entry.runtime_data)])
+    sound_system = SoundSystem(hass, entry)
+    async_add_entities([CoreElecPlayer(entry.runtime_data, sound_system)])
 
 
-class CoreElecPlayer(KodiEntity, MediaPlayerEntity):
+class CoreElecPlayer(KodiEntity, MediaPlayerEntity, RestoreEntity):
     """What Kodi on the box plays."""
 
     _attr_name = None
     _attr_supported_features = ALWAYS
 
-    def __init__(self, coordinator: CoreElecCoordinator) -> None:
+    def __init__(
+        self, coordinator: CoreElecCoordinator, sound_system: SoundSystem
+    ) -> None:
         """Belong to this box."""
         super().__init__(coordinator, MediaPlayerEntityDescription(key="player"))
         self._kodi = coordinator.kodi
+        self._sound_system = sound_system
+        self._has_kodi_muted_itself = False
+        # A mute decides from what Kodi and the sound system say: one at a time.
+        self._one_mute = asyncio.Lock()
 
     @override
     async def async_added_to_hass(self) -> None:
         """Start with what is known about Kodi now."""
         await super().async_added_to_hass()
+        kept = await self.async_get_last_extra_data()
+        if kept is not None and kept.as_dict().get(HAS_KODI_MUTED_ITSELF) is True:
+            self._kodi.async_recall_own_mute()
         self._async_take_over()
+        follow = self._sound_system.async_on_change(self.async_write_ha_state)
+        self.async_on_remove(follow)
+
+    @property
+    @override
+    def extra_restore_state_data(self) -> RestoredExtraData:
+        """Return what a restart of Home Assistant must not lose."""
+        return RestoredExtraData({HAS_KODI_MUTED_ITSELF: self._has_kodi_muted_itself})
+
+    @property
+    @override
+    def is_volume_muted(self) -> bool | None:
+        """Tell if the sound system is muted, or Kodi by itself."""
+        heard = self._sound_system.is_muted
+        if heard is None:
+            # What Kodi believes, as without a sound system.
+            return self._attr_is_volume_muted
+        return heard or self._has_kodi_muted_itself
 
     @callback
     @override
@@ -74,6 +108,7 @@ class CoreElecPlayer(KodiEntity, MediaPlayerEntity):
             return
         self._attr_state = playback.state
         self._attr_is_volume_muted = playback.is_muted
+        self._has_kodi_muted_itself = playback.has_muted_itself
         self._attr_supported_features = ALWAYS
         if playback.state in {MediaPlayerState.PLAYING, MediaPlayerState.PAUSED}:
             self._attr_supported_features |= WHILE_PLAYING
@@ -151,13 +186,34 @@ class CoreElecPlayer(KodiEntity, MediaPlayerEntity):
     @override
     async def async_mute_volume(self, mute: bool) -> None:
         """Mute the sound, or bring it back."""
-        await self._async_change_sound("Application.SetMute", mute=mute)
-        self._kodi.async_expect_mute(mute)
+        async with self._one_mute:
+            await self._async_mute(mute)
 
     @property
     def _is_still_picture(self) -> bool:
         is_still = self.state is MediaPlayerState.PAUSED
         return is_still and self.media_content_type is MediaType.IMAGE
+
+    async def _async_mute(self, mute: bool) -> None:
+        if self._sound_system.is_muted is not None:
+            # Right after a mute, what Kodi says about it can still be the old state.
+            await self._kodi.async_catch_up()
+            if self.is_volume_muted is mute:
+                # Kodi can have this the other way round, and would then toggle it.
+                return
+            if await self._async_is_kodi_muted() is mute:
+                # Kodi would do nothing, so only the sound system has to change.
+                await self._sound_system.async_mute(mute, self._context)
+                return
+        await self._async_change_sound("Application.SetMute", mute=mute)
+        self._kodi.async_expect_mute(mute)
+
+    async def _async_is_kodi_muted(self) -> Any:
+        with action_errors(), kodi_errors():
+            sound = await self._kodi.async_request(
+                "Application.GetProperties", properties=["muted"]
+            )
+            return sound["muted"]
 
     async def _async_change_sound(self, method: str, **params: Any) -> None:
         await self._async_ask(method, **params)

@@ -190,10 +190,12 @@
       "init": {
         "title": "Configure this box",
         "data": {
-          "remote": "Remote dashboard"
+          "remote": "Remote dashboard",
+          "sound_system": "Sound system"
         },
         "data_description": {
-          "remote": "Adds a page to the sidebar with the keys of the remote, the volume, the keyboard and the player. Every user of this Home Assistant can open it."
+          "remote": "Adds a page to the sidebar with the keys of the remote, the volume, the keyboard and the player. Every user of this Home Assistant can open it.",
+          "sound_system": "The media player of the TV or sound system that plays the sound of the box, if Home Assistant has one. While it says whether it is muted, the player of the box shows the mute of that device and not what Kodi believes about it, and a mute that Kodi made itself while Home Assistant was connected to it. A mute still goes through Kodi. Only if Kodi believes that the sound is like that already, the device gets it directly."
         }
       }
     }

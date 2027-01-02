@@ -1,5 +1,6 @@
 """Reads the box on a timer, and follows what Kodi on it plays."""
 
+import asyncio
 from dataclasses import replace
 from datetime import datetime, timedelta
 from time import monotonic
@@ -137,6 +138,7 @@ class Kodi:
         self._looks = 0
         # An answer about the mute counts only if it was asked for after this.
         self._mute_is_known_at = 0.0
+        self._has_muted_itself = False
 
     @property
     def is_connected(self) -> bool:
@@ -199,6 +201,16 @@ class Kodi:
             self._mute_is_known_at = monotonic() + MUTE_LAG
             self._async_show(replace(self.playback, is_muted=is_muted))
 
+    async def async_catch_up(self) -> None:
+        """Wait as long as Kodi can be behind after a mute that it was asked for."""
+        await asyncio.sleep(max(0.0, self._mute_is_known_at - monotonic()))
+
+    @callback
+    def async_recall_own_mute(self) -> None:
+        """Take a mute of Kodi itself that was stored; it shows while Kodi is muted."""
+        self._has_muted_itself = True
+        self._async_show(self.playback)
+
     @callback
     def async_leave(self) -> None:
         """Close the session, if there is one."""
@@ -234,10 +246,17 @@ class Kodi:
                 self.async_read_add_ons()
             asked_at = monotonic()
             playback = await async_get_playback(self._session.async_request)
-            if self.playback is not None and asked_at < self._mute_is_known_at:
-                return replace(playback, is_muted=self.playback.is_muted)
+            if asked_at < self._mute_is_known_at:
+                # This answer does not count for the mute: what was known stays.
+                known = self.playback.is_muted if self.playback else None
+                return replace(playback, is_muted=known)
+            if playback.is_muted is False:
+                # Then its own mute is over too, also if Kodi did not announce that.
+                self._has_muted_itself = False
             return playback
         except KodiOffError:
+            # Kodi starts without the mute that it made itself.
+            self._has_muted_itself = False
             return Playback(state=MediaPlayerState.OFF)
         except KodiError as err:
             # It can end or quit while it is read. Then the next read follows at once.
@@ -251,6 +270,10 @@ class Kodi:
     @callback
     def _async_show(self, playback: Playback | None) -> None:
         old = self.playback
+        if playback is not None:
+            # With a new volume Kodi can announce a mute that it no longer has.
+            is_own = self._has_muted_itself and playback.is_muted is True
+            playback = replace(playback, has_muted_itself=is_own)
         if playback == old or (playback and old and playback.only_went_on_since(old)):
             return
         self.playback = playback
@@ -269,12 +292,20 @@ class Kodi:
             box.async_read_after(UPDATE_INTERVAL)
 
     @callback
-    def _async_announced(self, method: str) -> None:
+    def _async_announced(self, method: str, params: Any) -> None:
         if method in {"Player.OnAVStart", "Player.OnStop"}:
             # The TV needs some seconds to change its picture mode.
             self._box.async_read_after(SOON)
         if method == "Application.OnVolumeChanged":
-            self._mute_is_known_at = 0.0
+            # What Kodi answered before this is outdated.
+            self._mute_is_known_at = monotonic()
+            # This tells of the mute of Kodi itself, never of that of a sound system.
+            match params:
+                case {"data": {"muted": True}}:
+                    self._has_muted_itself = True
+                case _:
+                    self._has_muted_itself = False
+            self._async_show(self.playback)
         if method.startswith(NEWS):
             self.async_read()
 

@@ -17,6 +17,8 @@ CONF_ADD_ONS: Final = "add_ons"
 CONF_PAGES: Final = "pages"
 # Whether the user wants a page with a remote, see remote_page.py.
 CONF_REMOTE: Final = "remote"
+# The entity ID of the player that the user chose, see sound_system.py.
+CONF_SOUND_SYSTEM: Final = "sound_system"
 
 DEFAULT_PORT: Final = 22
 DEFAULT_USERNAME: Final = "root"

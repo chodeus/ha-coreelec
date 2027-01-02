@@ -46,6 +46,7 @@ The player shows what Kodi plays: the title with its series, season and episode,
 - **Controls:** play, pause, stop, next, previous, the position, volume up and down, and mute. Whether next and previous change the chapter, the episode or the track depends on what plays. While the menus cover a film, they cannot change the chapter: previous then starts the film again.
 - **Volume and mute** go to the TV or sound system if Kodi controls it over HDMI (CEC), and otherwise to Kodi itself. Kodi can neither change the volume of passthrough sound nor mute it.
 - **If the TV or sound system takes the mute,** the player shows what Kodi believes, and that can be the opposite: Kodi can miss a mute with their own remote, and a sound system can tell Kodi 22 at its start that it is muted when it is not. To correct it, press mute once on the remote of the TV or sound system. A mute with the remote of the box can show a minute late.
+- **Sound system:** if Home Assistant has a media player for your TV or sound system, the player of the box can use its mute instead of what Kodi believes. Go to **Settings > Devices & services > CoreELEC**, choose the gear icon next to the box and choose that media player as **Sound system**. While it says whether it is muted, which most do while the device is on, the player of the box shows a mute of that device as soon as that media player does, and a mute that Kodi made itself while Home Assistant was connected to it. A mute from Home Assistant still goes through Kodi. Only if Kodi believes that the sound is like that already, and so would do nothing, the device gets it directly. While that media player does not say, and for volume up and down, everything works as without this setting. A mute that Kodi made itself while Home Assistant was not connected to it does not show; the mute key on the remote of the box ends it.
 - **Off** usually means that Kodi does not run, or that **Allow remote control from applications on this system** is off. Kodi has it on by default, in its settings under **Services > Control**.
 
 ## Sensors
@@ -162,7 +163,7 @@ entity: media_player.coreelec
 ```
 
 - **Grey keys** mean that Home Assistant has no connection to Kodi. Usually Kodi or the box is off; [Player](#player) names another reason. The page then also has the button **Restart Kodi**.
-- **The mute key** is colored while Kodi believes that the sound is muted. [Player](#player) tells what it can mute, and what to do when Kodi is wrong.
+- **The mute key** is colored while the player shows the sound as muted. [Player](#player) tells what it can mute, and what to do when that is wrong.
 - **To leave a key out**, disable its entity. On the page this also works for the keyboard, the formats, **Restart Kodi**, and the player with the volume keys.
 - If a dashboard says that `coreelec-remote` does not exist, reload the page.
 
