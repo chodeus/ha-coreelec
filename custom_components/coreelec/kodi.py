@@ -28,11 +28,11 @@ def kodi_errors() -> Iterator[None]:
 
 
 class KodiSession(asyncssh.SSHTCPSession[str]):
-    """Sends requests to Kodi and passes on the names of its announcements."""
+    """Sends requests to Kodi and passes on its announcements."""
 
     def __init__(
         self,
-        on_announcement: Callable[[str], None],
+        on_announcement: Callable[[str, Any], None],
         on_lost: Callable[[KodiSession], None],
     ) -> None:
         """Take what to call for an announcement, and when Kodi is gone."""
@@ -85,7 +85,7 @@ class KodiSession(asyncssh.SSHTCPSession[str]):
                 if not self._answers[number].done():
                     self._answers[number].set_result(message)
             case {"method": str(method)}:
-                self._on_announcement(method)
+                self._on_announcement(method, message.get("params"))
 
     @override
     def connection_lost(self, exc: Exception | None) -> None:

@@ -41,7 +41,7 @@ def session(
     announced: asyncio.Queue[str], lost: asyncio.Queue[KodiSession]
 ) -> KodiSession:
     """Return a session that is not connected yet."""
-    return KodiSession(announced.put_nowait, lost.put_nowait)
+    return KodiSession(lambda method, _: announced.put_nowait(method), lost.put_nowait)
 
 
 @pytest.fixture
@@ -444,7 +444,7 @@ async def test_box_that_is_lost_right_now_is_not_a_kodi_that_is_off(
         attempts.put_nowait(create_eager_task(client.async_connect_kodi(session)))
 
     await client.async_run("read")
-    await client.async_connect_kodi(KodiSession(lambda _: None, connect_again))
+    await client.async_connect_kodi(KodiSession(lambda *_: None, connect_again))
 
     box.connections[-1].abort()
 

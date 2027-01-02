@@ -86,6 +86,8 @@ class FakeKodi:
         # One on HDMI that takes the mute. From Kodi's source, not from a recording.
         self.has_sound_system = False
         self.answers: dict[str, Any] = deepcopy(RECORDED["nothing"])
+        # Seconds that it takes to announce what happened; it answers before that.
+        self.announces_after = 0.0
         # What happens once after this question, answered or not.
         self.after: dict[str, Callable[[], None]] = {}
         # Names and versions by ID, and how many of them Kodi counts as outdated.
@@ -159,6 +161,13 @@ class FakeKodi:
         messages = [
             {"jsonrpc": "2.0", "method": method, "params": params} for method in methods
         ]
+        if self.announces_after:
+            loop = asyncio.get_running_loop()
+            loop.call_later(self.announces_after, self._tell, messages)
+        else:
+            self._tell(messages)
+
+    def _tell(self, messages: list[dict[str, Any]]) -> None:
         for client in self.clients:
             client.send(*messages)
 
