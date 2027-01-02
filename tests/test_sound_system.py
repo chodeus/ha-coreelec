@@ -149,7 +149,7 @@ async def test_sound_system_gets_the_mute_that_kodi_believes_it_has_already(
     soundbar: Soundbar,
     is_muted: bool,
 ) -> None:
-    """Kodi sends no key over HDMI for what it believes in already."""
+    """Kodi would send no key over HDMI for what it believes in already."""
     box.kodi.has_sound_system = True
     box.kodi.mute(is_muted)
     soundbar.show(is_volume_muted=not is_muted)
@@ -158,7 +158,7 @@ async def test_sound_system_gets_the_mute_that_kodi_believes_it_has_already(
 
     await _mute(hass, is_muted)
 
-    assert _kodi_was_asked_for(box) == [is_muted]
+    assert _kodi_was_asked_for(box) == []
     assert soundbar.orders == [is_muted]
     assert _is_muted(hass) is is_muted
 
@@ -178,21 +178,33 @@ async def test_nothing_is_asked_for_what_the_player_shows_already(
     assert _is_muted(hass) is False
 
 
-async def test_sound_system_gets_the_mute_that_only_kodi_took(
+async def test_sound_system_gets_no_mute_that_kodi_takes_itself(
     hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, soundbar: Soundbar
 ) -> None:
-    """Nothing on HDMI takes the mute here: Kodi mutes itself and says so."""
+    """Nothing on HDMI takes the mute here: Kodi mutes itself."""
     await _add_box(hass, entry)
     await _choose(hass, entry, SOUNDBAR)
 
     await _mute(hass, True)
-    assert soundbar.orders == [True]
-    assert _is_muted(hass) is True
 
-    await _mute(hass, False)
-    assert _is_muted(hass) is False
-    assert soundbar.orders == [True, False]
-    assert _kodi_was_asked_for(box) == [True, False]
+    assert _kodi_was_asked_for(box) == [True]
+    assert soundbar.orders == []
+
+
+@pytest.mark.usefixtures("kodi_that_believes_in_a_mute")
+async def test_nothing_is_sent_while_kodi_does_not_say_what_it_believes(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox, soundbar: Soundbar
+) -> None:
+    """Without that, nobody knows whether Kodi would pass the mute on."""
+    await _add_box(hass, entry)
+    await _choose(hass, entry, SOUNDBAR)
+    box.kodi.ignores.add("Application.GetProperties")
+
+    with pytest.raises(HomeAssistantError, match="Kodi gave an incomplete answer"):
+        await _mute(hass, True)
+
+    assert _kodi_was_asked_for(box) == []
+    assert soundbar.orders == []
 
 
 @pytest.mark.parametrize(
@@ -217,8 +229,10 @@ async def test_kodi_has_the_mute_while_the_sound_system_does_not_say(
     await _choose(hass, entry, SOUNDBAR)
     assert _is_muted(hass) is True
 
+    # As without a sound system: what the player shows of Kodi can be a minute old.
+    await _mute(hass, True)
     await _mute(hass, False)
-    assert _kodi_was_asked_for(box) == [False]
+    assert _kodi_was_asked_for(box) == [True, False]
     assert soundbar.orders == []
     assert _is_muted(hass) is False
 

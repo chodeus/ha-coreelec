@@ -17,6 +17,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .const import SOON
 from .coordinator import CoreElecConfigEntry, CoreElecCoordinator
 from .entity import KodiEntity, action_errors
+from .kodi import kodi_errors
 from .picture import async_fetch_picture
 from .sound_system import SoundSystem
 
@@ -165,32 +166,39 @@ class CoreElecPlayer(KodiEntity, MediaPlayerEntity):
     @override
     async def async_mute_volume(self, mute: bool) -> None:
         """Mute the sound, or bring it back."""
-        heard = self._sound_system.is_muted
-        if heard is mute:
-            # Kodi can have this the other way round, and would then toggle it.
-            return
-        done = await self._async_change_sound("Application.SetMute", mute=mute)
+        if self._sound_system.is_muted is not None:
+            if self.is_volume_muted is mute:
+                # Kodi can have this the other way round, and would then toggle it.
+                return
+            if await self._async_is_kodi_muted() is mute:
+                # Kodi would do nothing, so only the sound system has to change.
+                await self._sound_system.async_mute(mute, self._context)
+                return
+        await self._async_change_sound("Application.SetMute", mute=mute)
         self._kodi.async_expect_mute(mute)
-        if heard is not None and done is mute:
-            # Kodi believed in that already, or changed only its own mute.
-            await self._sound_system.async_mute(mute, self._context)
 
     @property
     def _is_still_picture(self) -> bool:
         is_still = self.state is MediaPlayerState.PAUSED
         return is_still and self.media_content_type is MediaType.IMAGE
 
-    async def _async_change_sound(self, method: str, **params: Any) -> Any:
-        answer = await self._async_ask(method, **params)
+    async def _async_is_kodi_muted(self) -> Any:
+        with action_errors(), kodi_errors():
+            sound = await self._kodi.async_request(
+                "Application.GetProperties", properties=["muted"]
+            )
+            return sound["muted"]
+
+    async def _async_change_sound(self, method: str, **params: Any) -> None:
+        await self._async_ask(method, **params)
         # Kodi announces nothing if a sound system on HDMI takes the order.
         self.coordinator.async_read_after(SOON)
-        return answer
 
     async def _async_ask_player(self, method: str, **params: Any) -> None:
         playback = self._kodi.playback
         if playback is not None and playback.player is not None:
             await self._async_ask(method, playerid=playback.player, **params)
 
-    async def _async_ask(self, method: str, **params: Any) -> Any:
+    async def _async_ask(self, method: str, **params: Any) -> None:
         with action_errors():
-            return await self._kodi.async_request(method, **params)
+            await self._kodi.async_request(method, **params)
