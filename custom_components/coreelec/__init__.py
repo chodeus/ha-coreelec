@@ -7,6 +7,7 @@ from homeassistant.helpers.importlib import async_import_module
 from homeassistant.helpers.service import async_register_platform_entity_service
 from homeassistant.helpers.typing import ConfigType
 
+from .card import async_add_card
 from .client import CoreElecClient
 from .const import CONF_REMOTE, DOMAIN, LOGGER
 from .coordinator import CoreElecConfigEntry, CoreElecCoordinator
@@ -25,7 +26,8 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Offer the action that holds a key."""
+    """Offer the card with the remote, and the action that holds a key."""
+    await async_add_card(hass)
     async_register_platform_entity_service(
         hass,
         DOMAIN,

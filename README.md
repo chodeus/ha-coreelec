@@ -119,7 +119,7 @@ A page that you enter replaces the one that was found. If you install another ad
 
 When a screensaver is on, the first key only ends it.
 
-**To hold a key**, for example in an automation, use the action **Hold key** (`coreelec.hold_key`) with its button. It does what a long press on a real remote does:
+**A held key** does what a long press on a real remote does. Hold it on the [remote card](#remote-dashboard), or use the action **Hold key** (`coreelec.hold_key`) with its button in an automation:
 
 | Held key | In the menus | During a film in full screen |
 | --- | --- | --- |
@@ -133,6 +133,7 @@ When a screensaver is on, the first key only ends it.
 - **Live TV and radio:** OK opens the list of channels instead.
 - **PM4K, and players made from it,** show a film in a window of their own, and decide themselves what a held key does there.
 - Where Kodi has nothing else for a held key, it acts like a press.
+- **On the card,** an arrow key goes on until you let it go: each of them in the menus, and Left and Right also during a film. In the menu of a disc, Up and Down move one step. The keys for louder and quieter go on too. In Safari before version 13, a finger or the mouse can press a key but not hold it.
 
 There is no button that switches the box off, because the integration could not switch it on again.
 
@@ -146,31 +147,19 @@ The field **Keyboard** types a text into Kodi, such as the name of a film. First
 
 ## Remote dashboard
 
-The integration can add a page to the sidebar with the keys, the volume, the keyboard and the player. It is off at first. To turn it on, go to **Settings > Devices & services > CoreELEC**, choose the gear icon next to the box and turn on **Remote dashboard**. Every user of your Home Assistant can open the page.
+The integration can add a page to the sidebar with the remote, the keyboard and the player. It is off at first. To turn it on, go to **Settings > Devices & services > CoreELEC**, choose the gear icon next to the box and turn on **Remote dashboard**. Every user of your Home Assistant can open the page.
 
-To have the same on a dashboard of your own, choose **Edit dashboard**, **Add card** and **Manual** there, and paste this card. If the entity IDs of your box do not start with `coreelec`, replace that name in the card.
+The remote is also a card for a dashboard of your own: choose **Edit dashboard**, **Add card** and **By card** there, and search for **CoreELEC remote**. In YAML, with the entity ID of your player, or of one of the keys if you disabled the player:
 
 ```yaml
-type: vertical-stack
-cards:
-  - type: grid
-    columns: 3
-    square: false
-    cards:
-      - {type: button, entity: button.coreelec_back, show_name: false, tap_action: {action: toggle}}
-      - {type: button, entity: button.coreelec_up, show_name: false, tap_action: {action: toggle}}
-      - {type: button, entity: button.coreelec_home, show_name: false, tap_action: {action: toggle}}
-      - {type: button, entity: button.coreelec_left, show_name: false, tap_action: {action: toggle}}
-      - {type: button, entity: button.coreelec_ok, show_name: false, tap_action: {action: toggle}}
-      - {type: button, entity: button.coreelec_right, show_name: false, tap_action: {action: toggle}}
-      - {type: button, icon: mdi:volume-minus, show_name: false, tap_action: {action: perform-action, perform_action: media_player.volume_down, target: {entity_id: media_player.coreelec}}}
-      - {type: button, entity: button.coreelec_down, show_name: false, tap_action: {action: toggle}}
-      - {type: button, icon: mdi:volume-plus, show_name: false, tap_action: {action: perform-action, perform_action: media_player.volume_up, target: {entity_id: media_player.coreelec}}}
-  - type: entities
-    entities: [text.coreelec_keyboard]
-  - type: media-control
-    entity: media_player.coreelec
+type: custom:coreelec-remote
+entity: media_player.coreelec
 ```
+
+- **Grey keys** mean that Home Assistant has no connection to Kodi. Usually Kodi or the box is off; [Player](#player) names another reason. The page then also has the button **Restart Kodi**.
+- **The mute key** is colored while the sound is muted. [Player](#player) tells what it can mute.
+- **To leave a key out**, disable its entity. On the page this also works for the keyboard, the formats, **Restart Kodi**, and the player with the volume keys.
+- If a dashboard says that `coreelec-remote` does not exist, reload the page.
 
 ## Good to know
 

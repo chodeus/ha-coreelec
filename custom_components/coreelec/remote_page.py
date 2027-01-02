@@ -9,13 +9,14 @@ from homeassistant.components.lovelace.const import (
     MODE_YAML,
 )
 from homeassistant.components.lovelace.dashboard import LovelaceConfig
-from homeassistant.const import Platform
+from homeassistant.const import STATE_OFF, STATE_UNAVAILABLE, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.json import cached_json_fragment, json_fragment
 
 from .const import DOMAIN
 from .coordinator import CoreElecConfigEntry
+from .keys import KEYS
 
 ICON: Final = "mdi:remote"
 
@@ -81,21 +82,19 @@ class RemotePage(LovelaceConfig):
     async def async_load(self, force: bool) -> dict[str, Any]:
         """Return the page with the names that the entities have now."""
         player = self._entity(Platform.MEDIA_PLAYER, "player")
-        keys = [
-            self._key("back"),
-            self._key("up"),
-            self._key("home"),
-            self._key("left"),
-            self._key("select"),
-            self._key("right"),
-            _volume("volume_down", "mdi:volume-minus", player),
-            self._key("down"),
-            _volume("volume_up", "mdi:volume-plus", player),
-        ]
+        keys = [self._entity(Platform.BUTTON, name) for name in KEYS]
+        # The card finds the keys with any entity of the box.
+        known = next(filter(None, [player, *keys]), None)
+        # A Kodi that hangs makes the player unavailable, and needs a restart the most.
+        states = [STATE_OFF, STATE_UNAVAILABLE]
+        no_kodi = {"condition": "state", "entity": player, "state": states}
+        restart_if = {"visibility": [no_kodi]} if player else {}
         cards = [
-            {"type": "grid", "columns": 3, "square": False, "cards": keys},
-            {"type": "entities", "entities": [self._entity(Platform.TEXT, "keyboard")]},
-            {"type": "media-control", "entity": player},
+            *_card("custom:coreelec-remote", known),
+            *self._rows(Platform.BUTTON, "restart_kodi", **restart_if),
+            *self._rows(Platform.TEXT, "keyboard"),
+            *_card("media-control", player),
+            *self._rows(Platform.SENSOR, "video_format", "audio_format"),
         ]
         view = {
             "type": "sections",
@@ -111,27 +110,26 @@ class RemotePage(LovelaceConfig):
         return cached_json_fragment(await self.async_load(force))
 
     def _entity(self, platform: Platform, key: str) -> str | None:
+        """Return the ID of an entity, or none if the user disabled it."""
         entities = er.async_get(self.hass)
-        return entities.async_get_entity_id(platform, DOMAIN, f"{self._mac}_{key}")
+        entity_id = entities.async_get_entity_id(platform, DOMAIN, f"{self._mac}_{key}")
+        if entity_id is None or entities.entities[entity_id].disabled:
+            return None
+        return entity_id
 
-    def _key(self, name: str) -> dict[str, Any]:
-        return {
-            "type": "button",
-            "entity": self._entity(Platform.BUTTON, name),
-            "show_name": False,
-            "tap_action": {"action": "toggle"},
-        }
+    def _rows(
+        self, platform: Platform, *keys: str, **options: Any
+    ) -> list[dict[str, Any]]:
+        """Return a card with these entities, or none if the user disabled them all."""
+        rows = [
+            # Without the name of the box, which is the title of the page.
+            {"entity": entity_id, "name": {"type": "entity"}}
+            for key in keys
+            if (entity_id := self._entity(platform, key))
+        ]
+        return [{"type": "entities", "entities": rows, **options}] if rows else []
 
 
-def _volume(action: str, icon: str, player: str | None) -> dict[str, Any]:
-    """Return a button for the volume of the player, which has no entity of its own."""
-    return {
-        "type": "button",
-        "icon": icon,
-        "show_name": False,
-        "tap_action": {
-            "action": "perform-action",
-            "perform_action": f"{Platform.MEDIA_PLAYER}.{action}",
-            "target": {"entity_id": player},
-        },
-    }
+def _card(kind: str, entity_id: str | None) -> list[dict[str, Any]]:
+    """Return a card for one entity, or none without it."""
+    return [{"type": kind, "entity": entity_id}] if entity_id else []

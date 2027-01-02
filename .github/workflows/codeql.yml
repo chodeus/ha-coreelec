@@ -19,4 +19,4 @@ jobs:
       security-events: write
     uses: chodeus/chodeus-ops/.github/workflows/codeql.yml@10f0a824780911b6c261e2acd0cab50803ef9b8e # main
     with:
-      languages: '["python"]'
+      languages: '["python", "javascript"]'

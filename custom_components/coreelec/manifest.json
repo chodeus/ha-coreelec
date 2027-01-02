@@ -2,6 +2,8 @@
   "domain": "coreelec",
   "name": "CoreELEC",
   "after_dependencies": [
+    "frontend",
+    "http",
     "lovelace"
   ],
   "codeowners": [

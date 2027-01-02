@@ -3,8 +3,8 @@
 Rules for an AI coding agent that works on CoreELEC for Home Assistant, and for the person who runs it. Code written
 by hand follows the same rules. Where a change goes and how it is reviewed is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-CoreELEC for Home Assistant is a custom integration, written in Python, for Home Assistant 2026.10.4 or newer. It runs
-commands as root, over SSH, on other people's CoreELEC boxes.
+CoreELEC for Home Assistant is a custom integration for Home Assistant 2026.10.4 or newer, written in Python, with a card
+for dashboards in JavaScript, `remote.js`. It runs commands as root, over SSH, on other people's CoreELEC boxes.
 
 ## The pull request goes to `main`
 
@@ -57,6 +57,7 @@ A comment, help text, label or test name that does not match the code is a bug. 
   Assistant, a log line. It does not copy the code under test, and it does not put a stand-in in its place.
 - Prove each new test: take your change out, see the test fail, put the change back.
 - Tests talk to a real SSH server, `tests/fake_box.py`. Do not mock `asyncssh` or the integration's own code.
+- The tests of the card run it in Google Chrome, which has to be installed.
 - No real MAC address, host name or password in a test.
 
 ## Before you open the pull request
