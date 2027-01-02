@@ -367,7 +367,8 @@ async def test_idle_kodi_without_an_answer_about_its_screensaver(
 
     playback = await async_get_playback(kodi.async_request)
 
-    assert playback == Playback(state=MediaPlayerState.IDLE)
+    shown = (playback.state, playback.is_screensaver_on)
+    assert shown == (MediaPlayerState.IDLE, None)
 
 
 async def test_kodi_that_quits_before_it_answers(

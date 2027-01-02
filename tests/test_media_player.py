@@ -595,9 +595,10 @@ async def test_mute_during_a_reading(
 ) -> None:
     box.kodi.has_sound_system = True
     await _set_up(hass, entry)
+    box.kodi.asked.clear()
     orders: list[asyncio.Task[None]] = []
-    # Kodi has just told that it is not muted.
-    box.kodi.after["Application.GetProperties"] = lambda: orders.append(
+    # The first question of each reading. The one about the mute is almost the last.
+    box.kodi.after["Player.GetActivePlayers"] = lambda: orders.append(
         hass.async_create_task(_control(hass, "volume_mute", is_volume_muted=True))
     )
 
@@ -606,6 +607,8 @@ async def test_mute_during_a_reading(
     await orders[0]
     await hass.async_block_till_done(wait_background_tasks=True)
 
+    sound = [method for method in box.kodi.asked if method.startswith("Application.")]
+    assert sound[:2] == ["Application.SetMute", "Application.GetProperties"]
     assert _sound(hass) == {"is_volume_muted": True}
 
 

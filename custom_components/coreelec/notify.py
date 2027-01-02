@@ -46,7 +46,6 @@ class CoreElecNotifier(CoreElecEntity, NotifyEntity):
         with action_errors():
             await self.coordinator.kodi.async_request(
                 "GUI.ShowNotification",
-                # Kodi refuses a message that has no title.
                 title=_one_line(title or "") or ATTR_TITLE_DEFAULT,
                 message=_one_line(message),
             )
