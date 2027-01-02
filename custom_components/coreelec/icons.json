@@ -31,6 +31,7 @@
       "memory_usage": { "default": "mdi:memory" },
       "network_in": { "default": "mdi:download-network" },
       "network_out": { "default": "mdi:upload-network" },
+      "now_playing": { "default": "mdi:play-box" },
       "picture_mode": { "default": "mdi:television" },
       "running_services": { "default": "mdi:cog" },
       "storage_usage": { "default": "mdi:harddisk" },

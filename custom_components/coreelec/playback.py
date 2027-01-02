@@ -100,6 +100,18 @@ class Playback:
     is_muted: bool | None = None
     is_screensaver_on: bool | None = None
 
+    @property
+    def name(self) -> str | None:
+        """Return the title and whose it is; empty if it has none, None for nothing."""
+        if self.content_type is None:
+            return None
+        if self.series is None:
+            return " - ".join(filter(None, (self.artist, self.title)))
+        season = f"S{self.season}" if self.season else ""
+        episode = f"E{self.episode}" if self.episode else ""
+        series = f"{self.series} {season}{episode}".rstrip()
+        return ": ".join(filter(None, (series, self.title)))
+
     def only_went_on_since(self, old: Playback) -> bool:
         """Tell if nothing but the time has changed, as a user expects it to."""
         if replace(self, position=old.position) != old:

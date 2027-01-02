@@ -5,13 +5,16 @@ from typing import Final, override
 
 from homeassistant.components.text import TextEntity, TextEntityDescription
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .const import DOMAIN
 from .coordinator import CoreElecConfigEntry, CoreElecCoordinator
 from .entity import CoreElecEntity, action_errors
+from .keyboard import async_type
 
-# Kodi takes requests one by one anyway.
-PARALLEL_UPDATES = 0
+# Typing takes several steps, which must not mix with those of the next text.
+PARALLEL_UPDATES = 1
 
 # In seconds. Home Assistant sends changes of the same moment to a browser as one.
 MOMENT: Final = 0.1
@@ -39,18 +42,20 @@ class CoreElecKeyboard(CoreElecEntity, TextEntity):
 
     @override
     async def async_set_value(self, value: str) -> None:
-        """Type this text and confirm it; Kodi says OK even if nothing took it."""
+        """Type this text and confirm it."""
         # A web page clears its field only when it sees the state change. Until then it
         # does not send the same text again.
         self._show("…")
         try:
             await sleep(MOMENT)
             with action_errors():
-                await self.coordinator.kodi.async_request(
-                    "Input.SendText", text=value, done=True
-                )
+                is_typed = await async_type(self.coordinator.kodi, value)
         finally:
             self._show("")
+        if not is_typed:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="no_text_box"
+            )
 
     def _show(self, state: str) -> None:
         self._attr_native_value = state

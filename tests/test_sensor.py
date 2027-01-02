@@ -114,6 +114,7 @@ async def test_all_sensors(
         "failed_services": ("0", None),
         "last_kodi_crash": ("2026-12-29T00:47:43+00:00", None),
         "system_version": ("22.0-Piers", None),
+        "now_playing": ("not_playing", None),
         "video_format": ("not_playing", None),
         "audio_format": ("not_playing", None),
     }
@@ -266,20 +267,21 @@ async def test_failed_services_are_named(
 
 
 @pytest.mark.parametrize(
-    ("what", "video", "audio"),
+    ("what", "name", "video", "audio"),
     [
-        ("film", "480p H.264", "Dolby Digital stereo"),
-        ("song", "Not playing", "MP3 mono"),
-        ("picture", "Not playing", "Not playing"),
-        ("theme", "Not playing", "Not playing"),
-        ("nothing", "Not playing", "Not playing"),
+        ("film", "Test Movie", "480p H.264", "Dolby Digital stereo"),
+        ("song", "Test Artist - Öffnung", "Not playing", "MP3 mono"),
+        ("picture", "unknown", "Not playing", "Not playing"),
+        ("theme", "Not playing", "Not playing", "Not playing"),
+        ("nothing", "Not playing", "Not playing", "Not playing"),
     ],
 )
-async def test_formats_in_words(
+async def test_what_plays_in_words(
     hass: HomeAssistant,
     entry: MockConfigEntry,
     box: FakeBox,
     what: str,
+    name: str,
     video: str,
     audio: str,
 ) -> None:
@@ -292,9 +294,39 @@ async def test_formats_in_words(
         async_translate_state(
             hass, _shown(hass)[key][0], "sensor", DOMAIN, key, device_class=None
         )
-        for key in ("video_format", "audio_format")
+        for key in ("now_playing", "video_format", "audio_format")
     ]
-    assert shown == [video, audio]
+    assert shown == [name, video, audio]
+
+
+@pytest.mark.parametrize(
+    ("labels", "name"),
+    [
+        ({}, "Test Series S0E1: Die offene Tür"),
+        ({"VideoPlayer.Season": ""}, "Test Series E1: Die offene Tür"),
+        (
+            {"VideoPlayer.Season": "", "VideoPlayer.Episode": ""},
+            "Test Series: Die offene Tür",
+        ),
+        ({"VideoPlayer.Title": ""}, "Test Series S0E1"),
+        ({"VideoPlayer.Title": "x" * 300}, f"Test Series S0E1: {'x' * 237}"),
+    ],
+    ids=["all", "no season", "no numbers", "no title", "too long"],
+)
+async def test_name_of_an_episode(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    labels: dict[str, str],
+    name: str,
+) -> None:
+    box.kodi.play("episode")
+    box.kodi.answers["XBMC.GetInfoLabels"].update(labels)
+
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert _shown(hass)["now_playing"] == (name, None)
 
 
 async def test_film_without_sound(

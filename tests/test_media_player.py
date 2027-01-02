@@ -179,27 +179,28 @@ async def test_player_follows_kodi_at_once(
     assert box.readings == 1
 
 
-async def test_formats_follow_the_player(
+async def test_sensors_follow_the_player(
     hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
 ) -> None:
-    def formats() -> list[str]:
-        ids = ("sensor.ugoos_am9_pro_video_format", "sensor.ugoos_am9_pro_audio_format")
+    def shown() -> list[str]:
+        sensors = ("now_playing", "video_format", "audio_format")
+        ids = (f"sensor.ugoos_am9_pro_{sensor}" for sensor in sensors)
         return [hass.states.get(sensor).state for sensor in ids]
 
     await _set_up(hass, entry)
-    assert formats() == ["not_playing", "not_playing"]
+    assert shown() == ["not_playing"] * 3
 
     box.kodi.play("film")
     await _until(hass, state="playing")
-    assert formats() == ["480p H.264", "Dolby Digital stereo"]
+    assert shown() == ["Test Movie", "480p H.264", "Dolby Digital stereo"]
 
     box.kodi.quit()
     await _until(hass, state="off")
-    assert formats() == ["not_playing", "not_playing"]
+    assert shown() == ["not_playing"] * 3
 
     box.kodi.is_allowed = False
     await _wait(hass, 6)
-    assert formats() == [STATE_UNAVAILABLE, STATE_UNAVAILABLE]
+    assert shown() == [STATE_UNAVAILABLE] * 3
 
 
 async def test_news_during_a_read_is_not_lost(

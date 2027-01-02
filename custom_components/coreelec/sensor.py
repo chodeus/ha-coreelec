@@ -13,6 +13,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
+    MAX_LENGTH_STATE_STATE,
     EntityCategory,
     UnitOfDataRate,
     UnitOfInformation,
@@ -42,8 +43,8 @@ class CoreElecSensorDescription(SensorEntityDescription):
 
 
 @dataclass(frozen=True, kw_only=True)
-class FormatSensorDescription(SensorEntityDescription):
-    """A sensor for a format of what Kodi plays."""
+class PlaybackSensorDescription(SensorEntityDescription):
+    """A sensor for something that Kodi tells about what it plays."""
 
     value_fn: Callable[[Playback], str | None]
 
@@ -213,13 +214,18 @@ SENSORS = (
     ),
 )
 
-FORMATS = (
-    FormatSensorDescription(
+PLAYBACK_SENSORS = (
+    PlaybackSensorDescription(
+        key="now_playing",
+        translation_key="now_playing",
+        value_fn=lambda playback: playback.name,
+    ),
+    PlaybackSensorDescription(
         key="video_format",
         translation_key="video_format",
         value_fn=lambda playback: playback.video,
     ),
-    FormatSensorDescription(
+    PlaybackSensorDescription(
         key="audio_format",
         translation_key="audio_format",
         value_fn=lambda playback: playback.audio,
@@ -238,8 +244,10 @@ async def async_setup_entry(
     entry: CoreElecConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Create format sensors and known ones now, each new one with its first value."""
-    async_add_entities(FormatSensor(entry.runtime_data, sensor) for sensor in FORMATS)
+    """Create playback sensors and known ones now, others with their first value."""
+    async_add_entities(
+        PlaybackSensor(entry.runtime_data, sensor) for sensor in PLAYBACK_SENSORS
+    )
     waiting: list[SensorEntity] = [
         *(CoreElecSensor(entry.runtime_data, sensor) for sensor in SENSORS),
         AddOnUpdates(entry.runtime_data, ADD_ON_UPDATES),
@@ -309,17 +317,19 @@ class AddOnUpdates(CoreElecEntity, SensorEntity):
         return add_ons.waiting if add_ons else None
 
 
-class FormatSensor(KodiEntity, SensorEntity):
-    """One format of what Kodi plays now."""
+class PlaybackSensor(KodiEntity, SensorEntity):
+    """The name or a format of what Kodi plays now."""
 
-    entity_description: FormatSensorDescription
+    entity_description: PlaybackSensorDescription
 
     @property
     @override
     def native_value(self) -> str | None:
-        """Return the format, or that there is nothing that has one."""
+        """Return the value, or that there is nothing that has one."""
         if (playback := self.coordinator.kodi.playback) is None:
             return None
         found = self.entity_description.value_fn(playback)
-        # A film without sound has an empty one.
-        return "not_playing" if found is None else found or None
+        # A film without sound has an empty format, and a picture an empty name.
+        return (
+            "not_playing" if found is None else found[:MAX_LENGTH_STATE_STATE] or None
+        )
