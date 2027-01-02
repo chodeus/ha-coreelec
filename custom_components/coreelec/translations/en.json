@@ -108,7 +108,9 @@
       "back": { "name": "Back" },
       "down": { "name": "Down" },
       "home": { "name": "Home" },
+      "info": { "name": "Info" },
       "left": { "name": "Left" },
+      "menu": { "name": "Menu" },
       "reboot": { "name": "Reboot" },
       "restart_kodi": { "name": "Restart Kodi" },
       "right": { "name": "Right" },
@@ -175,7 +177,16 @@
       }
     }
   },
+  "services": {
+    "hold_key": {
+      "name": "Hold key",
+      "description": "Holds a key of the remote, like a long press on a real one. What it does depends on what Kodi shows."
+    }
+  },
   "exceptions": {
+    "not_a_key": {
+      "message": "Only the keys of the remote can be held"
+    },
     "not_confirmed": {
       "message": "The box did not confirm this: {error}"
     }

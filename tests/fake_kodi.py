@@ -79,6 +79,7 @@ class FakeKodi:
         self.outdated = "0"
         # What Kodi does with updates: 0 installs them, 1 tells, 2 never looks.
         self.update_mode = 0
+        self.window = {"id": 10000, "label": "Home"}
         self.orders: list[tuple[str, dict[str, Any]]] = []
         self.asked: list[str] = []
         self.clients: list[_Client] = []
@@ -134,9 +135,9 @@ class FakeKodi:
         if is_possible and self.is_obedient and method in ORDERS:
             self.orders.append((method, params))
             return {"result": "OK"}
-        about_add_ons = self._about_add_ons(method, params)
-        if about_add_ons and method not in self.refuses:
-            return {"result": about_add_ons}
+        about_kodi = self._about_kodi(method, params)
+        if about_kodi and method not in self.refuses:
+            return {"result": about_kodi}
         if not is_possible or method not in self.answers:
             return {"error": {"code": -32100, "message": "Failed to execute method."}}
         answer = self.answers[method]
@@ -147,11 +148,11 @@ class FakeKodi:
                 answer = {name: answer[name] for name in names if name in answer}
         return {"result": answer}
 
-    def _about_add_ons(
-        self, method: str, params: dict[str, Any]
-    ) -> dict[str, Any] | None:
-        """Answer a question about add-ons in the form that a real Kodi 21.2 does."""
+    def _about_kodi(self, method: str, params: dict[str, Any]) -> dict[str, Any] | None:
+        """Answer a question about Kodi itself in the form of a real Kodi 21.2."""
         match method, params:
+            case "GUI.GetProperties", {"properties": ["currentwindow"]}:
+                return {"currentwindow": self.window}
             case "Settings.GetSettingValue", {"setting": "general.addonupdates"}:
                 return {"value": self.update_mode}
             case "XBMC.GetInfoLabels", {"labels": ["System.AddonUpdateCount"]}:

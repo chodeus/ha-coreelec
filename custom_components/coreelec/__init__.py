@@ -1,11 +1,14 @@
 """A CoreELEC box in Home Assistant, over SSH."""
 
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, SupportsResponse
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.importlib import async_import_module
+from homeassistant.helpers.service import async_register_platform_entity_service
+from homeassistant.helpers.typing import ConfigType
 
 from .client import CoreElecClient
-from .const import CONF_REMOTE, LOGGER
+from .const import CONF_REMOTE, DOMAIN, LOGGER
 from .coordinator import CoreElecConfigEntry, CoreElecCoordinator
 
 PLATFORMS = [
@@ -15,6 +18,22 @@ PLATFORMS = [
     Platform.TEXT,
     Platform.UPDATE,
 ]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Offer the action that holds a key."""
+    async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        "hold_key",
+        entity_domain=Platform.BUTTON,
+        func="async_hold_key",
+        schema=None,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: CoreElecConfigEntry) -> bool:
