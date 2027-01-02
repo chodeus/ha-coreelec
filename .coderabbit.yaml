@@ -62,7 +62,8 @@ reviews:
         - Browsers get this file as it is. The oldest ones that Home Assistant 2026.10
           supports, and that can load it, are Chrome 63, Firefox 94 and Safari 12: flag
           syntax, functions and CSS that one of them does not know, unless the card only
-          looks plainer without it.
+          looks plainer without it. Safari 12 has no pointer events: a finger or the mouse
+          can only click a key there. Home Assistant 2026.11 dropped it.
         - Once a key is released, or left in any other way, the card starts no further
           step. The step that is on its way may still arrive.
     - path: "tests/**"

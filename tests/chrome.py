@@ -111,14 +111,16 @@ async def open_page(
     async with ClientSession(chrome) as session:
         async with session.put("/json/new") as answer:
             tab = await answer.json()
-        async with session.ws_connect(tab["webSocketDebuggerUrl"]) as socket:
-            page = Page(hass, socket)
-            reader = asyncio.create_task(page.read())
-            scripts = [f"import({script!r}).then(() => null)", APP]
-            await page.load(script, reversed(scripts) if is_app_first else scripts)
-            yield page
-            reader.cancel()
-        await session.get(f"/json/close/{tab['id']}")
+        try:
+            async with session.ws_connect(tab["webSocketDebuggerUrl"]) as socket:
+                page = Page(hass, socket)
+                reader = asyncio.create_task(page.read())
+                scripts = [f"import({script!r}).then(() => null)", APP]
+                await page.load(script, reversed(scripts) if is_app_first else scripts)
+                yield page
+                reader.cancel()
+        finally:
+            await session.get(f"/json/close/{tab['id']}")
 
 
 class Page:

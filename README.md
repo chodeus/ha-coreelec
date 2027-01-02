@@ -133,7 +133,7 @@ When a screensaver is on, the first key only ends it.
 - **Live TV and radio:** OK opens the list of channels instead.
 - **PM4K, and players made from it,** show a film in a window of their own, and decide themselves what a held key does there.
 - Where Kodi has nothing else for a held key, it acts like a press.
-- **On the card,** an arrow key goes on until you let it go: each of them in the menus, and Left and Right also during a film. In the menu of a disc, Up and Down move one step. The keys for louder and quieter go on too.
+- **On the card,** an arrow key goes on until you let it go: each of them in the menus, and Left and Right also during a film. In the menu of a disc, Up and Down move one step. The keys for louder and quieter go on too. In Safari before version 13, a finger or the mouse can press a key but not hold it.
 
 There is no button that switches the box off, because the integration could not switch it on again.
 
