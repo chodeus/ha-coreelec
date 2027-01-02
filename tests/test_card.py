@@ -10,7 +10,6 @@ from typing import Any
 
 from aiohttp.test_utils import TestClient
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.coreelec.client import async_get_host_key
 from custom_components.coreelec.const import CONF_HOST_KEY, DOMAIN
@@ -22,6 +21,7 @@ from homeassistant.setup import async_setup_component
 
 from .chrome import Page, open_page, running_chrome
 from .fake_box import OTHER_MAC, FakeBox
+from .ha_helpers import MockConfigEntry
 
 PLAYER = "media_player.ugoos_am9_pro"
 

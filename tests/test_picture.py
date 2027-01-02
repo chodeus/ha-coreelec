@@ -8,13 +8,12 @@ from urllib.parse import quote
 from aiohttp import ClientTimeout, web
 from aiohttp.test_utils import TestServer
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 
 from custom_components.coreelec import picture as picture_module
 from homeassistant.core import HomeAssistant
 
 from .fake_box import FakeBox
+from .ha_helpers import ClientSessionGenerator, MockConfigEntry
 
 type Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 type Fetch = Callable[[], Awaitable[tuple[int, str, bytes]]]

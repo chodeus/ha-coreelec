@@ -14,7 +14,8 @@ for dashboards in JavaScript, `remote.js`. It runs commands as root, over SSH, o
 
 - Read the code you are going to change, and the code that calls it.
 - Do not write a Home Assistant function, class or constant from memory. Find it in Home Assistant's source or
-  developer documentation, for the version that `requirements-dev.txt` installs.
+  developer documentation, for the versions that `requirements-dev.txt` (the oldest one supported) and
+  `requirements-newest.txt` install. The code has to work with both.
 - Read the rules for the files you change in [.coderabbit.yaml](.coderabbit.yaml), under `path_instructions`. The
   review of your pull request applies them.
 - Make one change. Leave the code that the change does not need as it is: no reformatting, no renaming, no tidying.
@@ -58,6 +59,7 @@ A comment, help text, label or test name that does not match the code is a bug. 
 - Prove each new test: take your change out, see the test fail, put the change back.
 - Tests talk to a real SSH server, `tests/fake_box.py`. Do not mock `asyncssh` or the integration's own code.
 - The tests of the card run it in Google Chrome, which has to be installed.
+- Import Home Assistant's test helpers from `tests/ha_helpers.py`: their package has another name since 2026.11.
 - No real MAC address, host name or password in a test.
 
 ## Before you open the pull request
@@ -65,10 +67,13 @@ A comment, help text, label or test name that does not match the code is a bug. 
 1. Run the checks. CI uses Python 3.14:
 
    ```bash
-   pip install -r requirements-dev.txt
+   tests/install.sh requirements-dev.txt
    ruff check . && ruff format --check . && mypy
    pytest -q -n auto --timeout 60
    ```
+
+   CI runs the tests a second time, with the newest Home Assistant, which can be a beta. To do that yourself, run
+   `tests/install.sh requirements-newest.txt` in a virtual environment of its own.
 
 2. Get a second review of the finished diff. Start a new session, or a second agent, that has not seen your work. Give
    it the diff, this file and `.coderabbit.yaml`. Do not give it your notes or your reasoning. Ask it for real

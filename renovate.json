@@ -1,4 +1,21 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>chodeus/chodeus-ops"]
+  "extends": ["github>chodeus/chodeus-ops"],
+  "packageRules": [
+    {
+      "description": "The newest Home Assistant that CI tests, betas too. Alone in its pull request, which stays open while a test fails.",
+      "matchPackageNames": ["pytest-homeassistant"],
+      "ignoreUnstable": false,
+      "groupName": null,
+      "separateMajorMinor": false,
+      "separateMinorPatch": false,
+      "automerge": true,
+      "platformAutomerge": false
+    },
+    {
+      "description": "The minimum in the manifest is the asyncssh that the oldest supported Home Assistant pins. A higher one would replace the version that Home Assistant brings.",
+      "matchManagers": ["homeassistant-manifest"],
+      "rangeStrategy": "replace"
+    }
+  ]
 }

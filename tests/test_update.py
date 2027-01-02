@@ -7,11 +7,6 @@ import logging
 from aiohttp import ClientTimeout
 from freezegun.api import FrozenDateTimeFactory
 import pytest
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-)
-from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
 from custom_components import coreelec
 from custom_components.coreelec import releases as releases_module
@@ -29,6 +24,7 @@ from homeassistant.util import dt as dt_util
 
 from .fake_box import OUTPUT, FakeBox, with_line, without
 from .fake_github import COREELEC, FakeGitHub, release
+from .ha_helpers import MockConfigEntry, WebSocketGenerator, async_fire_time_changed
 
 SYSTEM = "update.ugoos_am9_pro_system_update"
 OFFICIAL = "CoreELEC/CoreELEC"

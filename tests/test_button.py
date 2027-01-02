@@ -5,10 +5,6 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-)
 
 from custom_components.coreelec.const import DOMAIN
 from homeassistant.const import ATTR_ENTITY_ID, STATE_UNAVAILABLE
@@ -17,6 +13,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.util import dt as dt_util
 
 from .fake_box import FakeBox
+from .ha_helpers import MockConfigEntry, async_fire_time_changed
 
 REBOOT = "button.ugoos_am9_pro_reboot"
 RESTART_KODI = "button.ugoos_am9_pro_restart_kodi"

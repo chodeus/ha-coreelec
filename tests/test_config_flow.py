@@ -6,10 +6,6 @@ import socket
 from typing import Any
 
 import pytest
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-)
 
 from custom_components.coreelec.const import CONF_HOST_KEY, DOMAIN
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState, ConfigFlowResult
@@ -24,6 +20,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.util import dt as dt_util
 
 from .fake_box import MAC, OTHER_MAC, OUTPUT, WIFI_MAC, FakeBox, with_line, without
+from .ha_helpers import MockConfigEntry, async_fire_time_changed
 
 MEMORY = "sensor.ugoos_am9_pro_memory_usage"
 

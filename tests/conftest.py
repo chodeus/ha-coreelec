@@ -7,7 +7,6 @@ from typing import Any
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 import pytest_socket
 
 from custom_components.coreelec import releases
@@ -18,6 +17,7 @@ from homeassistant.core import HomeAssistant
 
 from .fake_box import MAC, OUTPUT, FakeBox
 from .fake_github import FakeGitHub
+from .ha_helpers import MockConfigEntry
 
 
 @pytest.fixture(autouse=True)

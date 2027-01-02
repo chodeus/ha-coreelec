@@ -4,11 +4,6 @@ import asyncio
 from typing import Any
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.typing import (
-    MockHAClientWebSocket,
-    WebSocketGenerator,
-)
 
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import (
@@ -31,6 +26,7 @@ from .fake_screen import (
     Screen,
     TextBox,
 )
+from .ha_helpers import MockConfigEntry, MockHAClientWebSocket, WebSocketGenerator
 
 KEYBOARD = "text.ugoos_am9_pro_keyboard"
 
