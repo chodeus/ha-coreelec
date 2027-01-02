@@ -12,6 +12,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.coreelec import client as client_module
+from custom_components.coreelec.coordinator import MUTE_LAG
 from homeassistant.config_entries import SOURCE_REAUTH
 from homeassistant.const import ATTR_ENTITY_ID, STATE_UNAVAILABLE
 from homeassistant.core import HassJob, HomeAssistant, callback
@@ -45,6 +46,12 @@ def _shown(hass: HomeAssistant) -> dict[str, Any]:
     return {"state": player.state, **media}
 
 
+def _sound(hass: HomeAssistant) -> dict[str, Any]:
+    """Return what the player says about its sound."""
+    player = hass.states.get(PLAYER)
+    return {"is_volume_muted": player.attributes.get("is_volume_muted")}
+
+
 async def _set_up(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
@@ -73,7 +80,7 @@ async def _until(hass: HomeAssistant, **expected: Any) -> None:
         hass, PLAYER, callback(lambda _: changed.set())
     )
     async with asyncio.timeout(2):
-        while not expected.items() <= _shown(hass).items():
+        while not expected.items() <= (_shown(hass) | _sound(hass)).items():
             changed.clear()
             await changed.wait()
     stop()
@@ -529,6 +536,11 @@ async def test_unload_is_not_a_lost_kodi(
         ),
         ("volume_up", {}, ("Application.SetVolume", {"volume": "increment"})),
         ("volume_down", {}, ("Application.SetVolume", {"volume": "decrement"})),
+        (
+            "volume_mute",
+            {"is_volume_muted": True},
+            ("Application.SetMute", {"mute": True}),
+        ),
     ],
 )
 async def test_control_gives_kodi_this_order(
@@ -545,6 +557,89 @@ async def test_control_gives_kodi_this_order(
     await _control(hass, action, **data)
 
     assert box.kodi.orders == [order]
+
+
+async def test_player_shows_if_kodi_is_muted(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.mute(True)
+    await _set_up(hass, entry)
+    assert _sound(hass) == {"is_volume_muted": True}
+
+    await _control(hass, "volume_mute", is_volume_muted=False)
+    await _until(hass, is_volume_muted=False)
+
+    # With the remote of the box.
+    box.kodi.mute(True)
+    await _until(hass, is_volume_muted=True)
+
+
+async def test_mute_that_a_sound_system_takes_is_shown_at_once(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    """Otherwise a second press would ask for the same again."""
+    box.kodi.has_sound_system = True
+    await _set_up(hass, entry)
+
+    await _control(hass, "volume_mute", is_volume_muted=True)
+    assert _sound(hass) == {"is_volume_muted": True}
+
+    # Kodi is read again while it is still behind.
+    box.kodi.play("film")
+    await _until(hass, state="playing")
+    assert _sound(hass) == {"is_volume_muted": True}
+
+
+async def test_mute_during_a_reading(
+    hass: HomeAssistant, entry: MockConfigEntry, box: FakeBox
+) -> None:
+    box.kodi.has_sound_system = True
+    await _set_up(hass, entry)
+    box.kodi.asked.clear()
+    orders: list[asyncio.Task[None]] = []
+    # The first question of each reading. The one about the mute is almost the last.
+    box.kodi.after["Player.GetActivePlayers"] = lambda: orders.append(
+        hass.async_create_task(_control(hass, "volume_mute", is_volume_muted=True))
+    )
+
+    box.kodi.play("film")
+    await _until(hass, state="playing")
+    await orders[0]
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    sound = [method for method in box.kodi.asked if method.startswith("Application.")]
+    assert sound[:2] == ["Application.SetMute", "Application.GetProperties"]
+    assert _sound(hass) == {"is_volume_muted": True}
+
+
+@pytest.mark.parametrize(
+    ("key", "data"),
+    [
+        ("volume_up", {}),
+        ("volume_down", {}),
+        ("volume_mute", {"is_volume_muted": True}),
+    ],
+)
+async def test_sound_system_that_ends_the_mute(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    box: FakeBox,
+    key: str,
+    data: dict[str, bool],
+) -> None:
+    """Kodi announces nothing then, and has to be asked."""
+    box.kodi.has_sound_system = True
+    box.kodi.mute(True)
+    await _set_up(hass, entry)
+    # The second reading of a box that was just added.
+    await _wait(hass, 6)
+
+    await _control(hass, key, **data)
+    box.kodi.mute(False)
+    await asyncio.sleep(MUTE_LAG)
+    await _wait(hass, 6)
+
+    assert _sound(hass) == {"is_volume_muted": False}
 
 
 async def test_play_pause_follows_what_kodi_does(

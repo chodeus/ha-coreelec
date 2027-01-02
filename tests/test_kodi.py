@@ -164,7 +164,9 @@ async def test_what_plays(
 
     found = await async_get_playback(kodi.async_request)
 
-    assert found == replace(playback, position=found.position)
+    assert found == replace(
+        playback, position=found.position, is_muted=False, is_screensaver_on=False
+    )
     assert (found.position and found.position.seconds) == seconds
 
 
@@ -339,10 +341,34 @@ async def test_refused_question(kodi: KodiSession) -> None:
 )
 async def test_empty_answer(kodi: KodiSession, box: FakeBox, question: str) -> None:
     box.kodi.play("film")
-    box.kodi.answers[question] = None
+    box.kodi.ignores = {question}
 
     with pytest.raises(KodiError, match="Kodi gave an incomplete answer"):
         await async_get_playback(kodi.async_request)
+
+
+async def test_film_without_an_answer_about_the_mute(
+    kodi: KodiSession, box: FakeBox
+) -> None:
+    box.kodi.play("film")
+    complete = await async_get_playback(kodi.async_request)
+    box.kodi.ignores = {"Application.GetProperties"}
+
+    playback = await async_get_playback(kodi.async_request)
+
+    assert (complete.is_muted, playback.is_muted) == (False, None)
+    assert (playback.state, playback.title) == (complete.state, complete.title)
+
+
+async def test_idle_kodi_without_an_answer_about_its_screensaver(
+    kodi: KodiSession, box: FakeBox
+) -> None:
+    box.kodi.ignores = {"XBMC.GetInfoBooleans"}
+
+    playback = await async_get_playback(kodi.async_request)
+
+    shown = (playback.state, playback.is_screensaver_on)
+    assert shown == (MediaPlayerState.IDLE, None)
 
 
 async def test_kodi_that_quits_before_it_answers(

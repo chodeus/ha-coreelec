@@ -104,6 +104,9 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "screensaver": { "name": "Screensaver" }
+    },
     "button": {
       "back": { "name": "Back" },
       "down": { "name": "Down" },

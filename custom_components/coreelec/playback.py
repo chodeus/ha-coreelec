@@ -1,6 +1,7 @@
 """What Kodi plays, as its own screens show it."""
 
 from collections.abc import Awaitable, Callable, Mapping
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Final
@@ -9,7 +10,7 @@ from homeassistant.components.media_player.const import MediaPlayerState, MediaT
 from homeassistant.util import dt as dt_util
 
 from .formats import audio_format, video_format
-from .kodi import kodi_errors
+from .kodi import KodiError, kodi_errors
 from .picture import Picture, async_find_picture
 
 # Kodi can show pictures while it plays music: the first of these players counts.
@@ -59,6 +60,7 @@ IS_FILM: Final = "VideoPlayer.Content(movies)"
 # Kodi calls one open picture playing too, but only a slideshow goes on.
 IS_SLIDESHOW: Final = "Slideshow.IsActive"
 IS_PASSTHROUGH: Final = "Player.Passthrough"
+IS_SCREENSAVER_ON: Final = "System.ScreenSaverActive"
 FACTS: Final = (IS_FILM, IS_SLIDESHOW, IS_PASSTHROUGH)
 PROGRESS: Final = ("speed", "time", "totaltime", "canseek")
 
@@ -94,6 +96,9 @@ class Playback:
     video: str | None = None
     audio: str | None = None
     picture: Picture | None = None
+    # Not about what plays, but read with it: Kodi knows these at any time.
+    is_muted: bool | None = None
+    is_screensaver_on: bool | None = None
 
     def only_went_on_since(self, old: Playback) -> bool:
         """Tell if nothing but the time has changed, as a user expects it to."""
@@ -108,9 +113,19 @@ class Playback:
 
 
 async def async_get_playback(ask: Callable[..., Awaitable[Any]]) -> Playback:
-    """Ask Kodi what it plays."""
+    """Ask Kodi what it plays, and what it knows at any time."""
     with kodi_errors():
-        return await _async_get_playback(ask)
+        playback = await _async_get_playback(ask)
+    # The player can do without these two.
+    with suppress(KodiError), kodi_errors():
+        sound = await ask("Application.GetProperties", properties=["muted"])
+        screen = await ask("XBMC.GetInfoBooleans", booleans=[IS_SCREENSAVER_ON])
+        return replace(
+            playback,
+            is_muted=sound["muted"],
+            is_screensaver_on=screen[IS_SCREENSAVER_ON],
+        )
+    return playback
 
 
 async def _async_get_playback(ask: Callable[..., Awaitable[Any]]) -> Playback:

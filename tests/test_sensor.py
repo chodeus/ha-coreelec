@@ -174,9 +174,11 @@ async def test_chip_temperature_is_not_the_rooms(
     entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
 
     assert {(entity.domain, entity.entity_category) for entity in entities} == {
+        ("binary_sensor", None),
         ("button", EntityCategory.CONFIG),
         ("button", None),
         ("media_player", None),
+        ("notify", None),
         ("sensor", None),
         ("sensor", EntityCategory.DIAGNOSTIC),
         ("text", None),
