@@ -7,10 +7,6 @@ from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-)
 
 from custom_components.coreelec import finder
 from custom_components.coreelec.const import DOMAIN
@@ -21,6 +17,7 @@ from homeassistant.helpers import entity_registry as er
 
 from .fake_box import FakeBox
 from .fake_github import FakeGitHub, copy, zip_release
+from .ha_helpers import MockConfigEntry, async_fire_time_changed
 
 PLAYER = "update.ugoos_am9_pro_example_player_update"
 SKIN = "update.ugoos_am9_pro_example_skin_update"

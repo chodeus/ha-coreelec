@@ -2,13 +2,12 @@
 
 import asyncio
 
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .fake_box import FakeBox
+from .ha_helpers import MockConfigEntry
 
 SCREENSAVER = "binary_sensor.ugoos_am9_pro_screensaver"
 

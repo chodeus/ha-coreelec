@@ -8,14 +8,6 @@ from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-)
-from pytest_homeassistant_custom_component.components.diagnostics import (
-    get_diagnostics_for_config_entry,
-)
-from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.const import CONF_URL
@@ -24,6 +16,12 @@ from homeassistant.setup import async_setup_component
 
 from .fake_box import MAC, WIFI_MAC, FakeBox, a_minute_later
 from .fake_github import FakeGitHub, zip_release
+from .ha_helpers import (
+    ClientSessionGenerator,
+    MockConfigEntry,
+    async_fire_time_changed,
+    get_diagnostics_for_config_entry,
+)
 
 
 @pytest.fixture(autouse=True)

@@ -5,10 +5,6 @@ import logging
 from typing import Any
 
 import pytest
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-)
 
 from custom_components.coreelec.const import DOMAIN
 from homeassistant.config_entries import RELOAD_AFTER_UPDATE_DELAY, ConfigEntryState
@@ -32,6 +28,7 @@ from .fake_box import (
     with_line,
     without,
 )
+from .ha_helpers import MockConfigEntry, async_fire_time_changed
 
 PREFIX = "sensor.ugoos_am9_pro_"
 # The sensors that few people need, and what each shows on a box with swap.

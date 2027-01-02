@@ -19,7 +19,8 @@ This page says where a change goes and what it needs before it is reviewed.
 
 ## After you open it
 
-- CI runs Ruff, mypy, the tests and Home Assistant's hassfest check. Fix a red check before you ask for a review.
+- CI runs Ruff, mypy, Home Assistant's hassfest check, and the tests with the oldest supported and the newest Home
+  Assistant. Fix a red check before you ask for a review.
 - The maintainer reviews the pull request, with CodeRabbit's help. CodeRabbit uses the rules in
   [.coderabbit.yaml](.coderabbit.yaml). Fix each finding, or answer it and say why it does not apply.
 

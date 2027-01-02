@@ -7,11 +7,6 @@ import sys
 from typing import Any
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.typing import (
-    MockHAClientWebSocket,
-    WebSocketGenerator,
-)
 
 from custom_components.coreelec import client as client_module
 from custom_components.coreelec.client import async_get_host_key
@@ -26,6 +21,7 @@ from homeassistant.setup import async_setup_component
 from homeassistant.util.yaml import parse_yaml
 
 from .fake_box import OTHER_MAC, FakeBox
+from .ha_helpers import MockConfigEntry, MockHAClientWebSocket, WebSocketGenerator
 
 PLAYER = "media_player.ugoos_am9_pro"
 README = (Path(__file__).parents[1] / "README.md").read_text("utf-8")

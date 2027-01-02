@@ -6,10 +6,6 @@ import logging
 from typing import Any
 
 import pytest
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-)
 
 from custom_components.coreelec import client as client_module
 from custom_components.coreelec.coordinator import MUTE_LAG
@@ -22,6 +18,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.async_ import get_scheduled_timer_handles
 
 from .fake_box import OUTPUT, FakeBox, with_line
+from .ha_helpers import MockConfigEntry, async_fire_time_changed
 
 PLAYER = "media_player.ugoos_am9_pro"
 

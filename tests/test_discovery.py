@@ -6,7 +6,6 @@ from typing import Any
 from unittest.mock import Mock
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 from zeroconf import DNSCache, ServiceStateChange, Zeroconf
 from zeroconf.asyncio import AsyncServiceInfo
 
@@ -25,6 +24,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.loader import async_get_zeroconf
 
 from .fake_box import MAC, OTHER_MAC, WIFI_MAC, FakeBox
+from .ha_helpers import MockConfigEntry
 
 MEMORY = "sensor.ugoos_am9_pro_memory_usage"
 SFTP = "_sftp-ssh._tcp.local."

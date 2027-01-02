@@ -1,4 +1,6 @@
 [tool.pytest.ini_options]
+# respx can load before Home Assistant, which then cannot replace httpx and stops.
+addopts = "-p no:respx"
 asyncio_mode = "auto"
 pythonpath = ["."]
 testpaths = ["tests"]
